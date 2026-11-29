@@ -8,10 +8,15 @@
 Pipeline::Pipeline(Pipeline&& other) noexcept
         : device(other.device),
           pipeline(other.pipeline),
-          pipelineLayout(other.pipelineLayout) {
+          pipelineLayout(other.pipelineLayout),
+          pushConstantOffsets(other.getPushConstantOffsets()),
+          pushConstantSize(other.pushConstantSize)
+{
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
+        other.pushConstantOffsets.clear();
+        other.pushConstantSize = 0;
 }
 
 Pipeline& Pipeline::operator=(Pipeline&& other) noexcept {
@@ -23,10 +28,14 @@ Pipeline& Pipeline::operator=(Pipeline&& other) noexcept {
         device = other.device;
         pipeline = other.pipeline;
         pipelineLayout = other.pipelineLayout;
+        pushConstantOffsets = other.getPushConstantOffsets();
+        pushConstantSize = other.pushConstantSize;
 
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
+        other.pushConstantOffsets.clear();
+        other.pushConstantSize = 0;
 
         return *this;
 }

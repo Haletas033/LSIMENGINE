@@ -181,7 +181,8 @@ std::expected<void, LSIM::Error> Inputs::initializeInput(
     return {};
 }
 
-std::optional<LSIM::Error> Inputs::handleInputs(Inputs& inputs, GLFWwindow* window, Scene& scene, Camera& camera, const float deltaTime) {
+std::expected<void, LSIM::Error> Inputs::handleInputs(Inputs& inputs, GLFWwindow* window, Scene& scene, Camera& camera,
+                                                      const float deltaTime) {
     if (const ImGuiIO& io = ImGui::GetIO(); !io.WantCaptureMouse && !io.WantCaptureKeyboard) {
         #ifndef GAME
         camera.Inputs(window, deltaTime);
@@ -189,5 +190,5 @@ std::optional<LSIM::Error> Inputs::handleInputs(Inputs& inputs, GLFWwindow* wind
         inputs.handleInputs((InputContext){scene, deltaTime});
     }
 
-    return std::nullopt;
+    return {};
 }

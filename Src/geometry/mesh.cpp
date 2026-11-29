@@ -62,11 +62,14 @@ std::expected<EntityHandle, LSIM::Error> Mesh::create(
                         if (!mesh) return std::unexpected(mesh.error());
                         registry.getComponent<Name>(*mesh)->value = "Terrain";
                         Material *mat = registry.getComponent<Material>(*mesh);
-                        auto tex = mat->addTexture(
-                                "albedo",
-                                outputPath,
-                                VK_FILTER_NEAREST,
-                                TextureType::COLOR
+
+                        auto texId = ResourceManager::getTexture("skybox");
+
+                        if (!texId) return std::unexpected(texId.error());
+
+                        auto tex = mat->setProperty(
+                                "albedoTex",
+                                texId.value()->bindlessIndex
                         );
                         if (!tex) return std::unexpected(tex.error());
 

@@ -89,6 +89,9 @@ public:
 
         ~Context();
 
+        friend class Engine;
+        friend class Gui;
+        friend class RenderSystem;
 };
 
 #endif //LSIM_CONTEXT_H

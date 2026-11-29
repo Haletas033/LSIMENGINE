@@ -11,6 +11,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "geometry/primitive.h"
+#include "resources/resourceManager.h"
 #include "vk/attachment.h"
 #include "vk/device.h"
 #include "vk/ubo.h"
@@ -286,6 +287,9 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         else
                 context.device = std::move(*device);
 
+        ResourceManager::setDevice(&context.device);
+        ResourceManager::init();
+
         auto swapchain = Swapchain::create(
                 window,
                 context.surface,
@@ -447,6 +451,9 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
 
         context.ubo.proj[1][1] *= -1.0f;
 
+        context.ubo.invView = glm::inverse(context.ubo.view);
+context.ubo.invProj = glm::inverse(context.ubo.proj);
+
         for (auto& buffer : context.uniformBuffers) {
                 auto uniformBuffer = Buffer::create(
                         context.device,
@@ -551,7 +558,7 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
                 context.swapchain.getExtent(),
                 context.gbufferRenderPass.get(),
                 {vertex, fragment},
-        {context.gbufferDescriptorSet.getLayout()},
+        {context.gbufferDescriptorSet.getLayout(), ResourceManager::getBindlessLayout()},
                 config
         );
         if (!gbufferPipeline)
@@ -693,27 +700,7 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
                 return std::unexpected(command.error());
         context.command = std::move(*command);
 
-        const VkRect2D rect = {.offset = {0, 0}, .extent = context.swapchain.getExtent()};
-        std::array<VkClearValue, 4> clearValues{};
-
-        clearValues[0].color.float32[0] = 0.0f;
-        clearValues[0].color.float32[1] = 0.0f;
-        clearValues[0].color.float32[2] = 0.0f;
-        clearValues[0].color.float32[3] = 1.0f;
-
-        clearValues[1].color.float32[0] = 0.0f;
-        clearValues[1].color.float32[1] = 0.0f;
-        clearValues[1].color.float32[2] = 0.0f;
-        clearValues[1].color.float32[3] = 1.0f;
-
-        clearValues[2].color.float32[0] = 0.0f;
-        clearValues[2].color.float32[1] = 0.0f;
-        clearValues[2].color.float32[2] = 0.0f;
-        clearValues[2].color.float32[3] = 1.0f;
-
-        clearValues[3].depthStencil.depth = 1.0f;
-        clearValues[3].depthStencil.stencil = 0;
-
+        ResourceManager::setCommand(&context.command);
 
         auto [vertices, indices] = Primitive::GenerateTorus();
         context.indexCount = indices.size();
@@ -740,142 +727,8 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
                 return std::unexpected(indexBuffer.error());
         context.indexBuffer = std::move(*indexBuffer);
 
-        for (uint32_t i{}; i < context.swapchain.getImagesViews().size(); ++i) {
-
-
-                const VkRenderPassBeginInfo gbufferRenderPassBeginInfo{
-                        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-                        .renderPass = context.gbufferRenderPass.get(),
-                        .framebuffer = context.gbufferFramebuffers[i].getFramebuffer(),
-                        .renderArea = rect,
-                        .clearValueCount = clearValues.size(),
-                        .pClearValues = clearValues.data()
-                };
-                vkCmdBeginRenderPass(
-                        context.command.getBuffers()[i],
-                        &gbufferRenderPassBeginInfo,
-                        VK_SUBPASS_CONTENTS_INLINE
-                );
-
-                vkCmdBindPipeline(
-                        context.command.getBuffers()[i],
-                        VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        context.gbufferPipeline.getPipeline()
-                );
-
-                vkCmdBindDescriptorSets(
-                        context.command.getBuffers()[i],
-                        VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        context.gbufferPipeline.getPipelineLayout(),
-                        0,
-                        1,
-                        &context.gbufferDescriptorSet.getSets()[i % 2],
-                        0,
-                        nullptr
-                );
-
-                const VkViewport viewport{
-                        .x = 0.0f,
-                        .y = 0.0f,
-                        .width = static_cast<float>(context.swapchain.getExtent().width),
-                        .height = static_cast<float>(context.swapchain.getExtent().height),
-                        .minDepth = 0.0f,
-                        .maxDepth = 1.0f
-                };
-                vkCmdSetViewport(
-                        context.command.getBuffers()[i],
-                        0,1,
-                        &viewport
-                );
-
-                const VkRect2D scissor{
-                        .offset = {0, 0},
-                        .extent = context.swapchain.getExtent()
-                };
-                vkCmdSetScissor(
-                        context.command.getBuffers()[i],
-                        0,
-                        1,
-                        &scissor
-                );
-
-                const VkBuffer vertexBuffers[] = { context.vertexBuffer.getBuffer() };
-
-                constexpr VkDeviceSize offsets[] = {0};
-
-                vkCmdBindVertexBuffers(
-                        context.command.getBuffers()[i],
-                        0,
-                        1,
-                        vertexBuffers,
-                        offsets
-                );
-
-                vkCmdBindIndexBuffer(
-                        context.command.getBuffers()[i],
-                        context.indexBuffer.getBuffer(),
-                        0,
-                        VK_INDEX_TYPE_UINT32
-                );
-
-                vkCmdDrawIndexed(
-                        context.command.getBuffers()[i],
-                        context.indexCount,
-                        1,
-                        0,
-                        0,
-                        0
-                );
-
-                vkCmdEndRenderPass(context.command.getBuffers()[i]);
-
-
-                // Lighting
-                constexpr VkClearValue lightingClearValue{
-                        .color = {{0.0f, 0.0f, 0.0f, 1.0f}}
-                };
-
-                const VkRenderPassBeginInfo lightingRenderPassBeginInfo{
-                        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-                        .renderPass = context.lightingRenderPass.get(),
-                        .framebuffer = context.lightingFramebuffers[i].getFramebuffer(),
-                        .renderArea = rect,
-                        .clearValueCount = 1,
-                        .pClearValues = &lightingClearValue
-                };
-
-                vkCmdBeginRenderPass(
-                        context.command.getBuffers()[i],
-                        &lightingRenderPassBeginInfo,
-                        VK_SUBPASS_CONTENTS_INLINE
-                );
-
-                vkCmdBindPipeline(
-                        context.command.getBuffers()[i],
-                        VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        context.lightingPipeline.getPipeline()
-                );
-
-                vkCmdBindDescriptorSets(
-                        context.command.getBuffers()[i],
-                        VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        context.lightingPipeline.getPipelineLayout(),
-                        0,
-                        1,
-                        &context.lightingDescriptorSet.getSets()[i % 2],
-                        0,
-                        nullptr
-                );
-
-                vkCmdDraw(
-                        context.command.getBuffers()[i],
-                        3, 1, 0, 0
-                );
-
-                vkCmdEndRenderPass(context.command.getBuffers()[i]);
-
-
-        }
+        context.uniformBuffers[0].upload(&context.ubo);
+        context.uniformBuffers[1].upload(&context.ubo);
 
         return context;
 }
@@ -951,7 +804,7 @@ void Context::endFrame(const uint32_t imageIndex) {
                 .pWaitSemaphores = &imageAvailableSemaphores[currentFrame],
                 .pWaitDstStageMask = WAIT_STAGES,
                 .commandBufferCount = 1,
-                .pCommandBuffers = &buffers[imageIndex],
+                .pCommandBuffers = &buffers[currentFrame],
                 .signalSemaphoreCount = 1,
                 .pSignalSemaphores = &renderFinishedSemaphores[imageIndex]
         };
@@ -978,52 +831,6 @@ void Context::endFrame(const uint32_t imageIndex) {
         );
 
         currentFrame = (currentFrame + 1) % 2;
-}
-
-std::expected<void, LSIM::Error> Context::render() {
-        const auto& logicalDevice = device.getLogicalDevice();
-        const auto& buffers = command.getBuffers();
-        const auto& imageAvailableSemaphores = command.getImageAvailableSemaphores();
-        const auto& renderFinishedSemaphores = command.getRenderFinishedSemaphores();
-        const auto& fences = command.getInFlightFences();
-
-        const float time = std::chrono::duration<float>(
-            std::chrono::steady_clock::now().time_since_epoch()
-        ).count();
-
-        vkWaitForFences(
-                logicalDevice,
-                1,
-                &fences[currentFrame],
-                VK_TRUE,
-                UINT64_MAX
-        );
-
-        ubo.model = glm::mat4(1.0f);
-
-        ubo.model = glm::rotate(
-            ubo.model,
-            time,
-            glm::vec3(1.0f, 0.0f, 0.0f)
-        );
-
-        ubo.model = glm::rotate(
-            ubo.model,
-            time,
-            glm::vec3(0.0f, 1.0f, 0.0f)
-        );
-
-        ubo.model = glm::rotate(
-            ubo.model,
-            time,
-            glm::vec3(0.0f, 0.0f, 1.0f)
-        );
-
-        if (const auto result = uniformBuffers[currentFrame].upload(&ubo); !result)
-                return std::unexpected(result.error());
-
-
-        return {};
 }
 
 void Context::destroy() {

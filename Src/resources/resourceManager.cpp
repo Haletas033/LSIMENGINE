@@ -13,6 +13,9 @@ VkDescriptorPool ResourceManager::bindlessPool{};
 VkDescriptorSetLayout ResourceManager::bindlessSetLayout{};
 VkDescriptorSet ResourceManager::bindlessSet{};
 uint32_t ResourceManager::nextTextureIndex{1};
+Device* ResourceManager::device = nullptr;
+Command* ResourceManager::command = nullptr;
+
 
 std::expected<void, LSIM::Error> ResourceManager::init() {
         VkDescriptorPoolSize descriptorPoolSize {

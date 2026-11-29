@@ -58,6 +58,9 @@ public:
 
         void Inputs(GLFWwindow* window, float deltaTime);
 
+        [[nodiscard]] glm::vec3 getPosition() const { return position; }
+        [[nodiscard]] CameraUBO getCameraUBO() const { return UBO; }
+
         [[nodiscard]] CameraDirection getDirection() const;
 };
 

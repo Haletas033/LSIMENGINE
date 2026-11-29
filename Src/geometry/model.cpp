@@ -270,20 +270,51 @@ std::expected<void, LSIM::Error> Model::getTextures(Registry& registry, EntityHa
         for (unsigned int i = 0; i < JSON["images"].size(); i++) {
                 std::expected<TextureResource*, LSIM::Error> tex;
                 std::string texPath = JSON["images"][i]["uri"];
+
                 if (texPath.find("Color") != std::string::npos) {
-                        tex = material->setTexture("albedo", fileDirectory + texPath, VK_FILTER_NEAREST,
-                                                   TextureType::COLOR);
-                        if (!tex) return std::unexpected(tex.error());
+                        auto texId = ResourceManager::addTexture(
+                                texPath,
+                                fileDirectory + texPath,
+                                VK_FILTER_NEAREST,
+                                TextureType::COLOR
+                        );
+                        if (!texId) return std::unexpected(texId.error());
+
+                        auto res = material->setProperty(
+                                "albedoTex",
+                                texId.value()->bindlessIndex
+                        );
+                        if (!res) return std::unexpected(res.error());
                 }
                 else if (texPath.find("Roughness") != std::string::npos) {
-                        tex = material->setTexture("specular", fileDirectory + texPath, VK_FILTER_NEAREST,
-                                                   TextureType::DATA);
-                        if (!tex) return std::unexpected(tex.error());
+                        auto texId = ResourceManager::addTexture(
+                                texPath,
+                                fileDirectory + texPath,
+                                VK_FILTER_NEAREST,
+                                TextureType::DATA
+                        );
+                        if (!texId) return std::unexpected(texId.error());
+
+                        auto res = material->setProperty(
+                                "specularTex",
+                                texId.value()->bindlessIndex
+                        );
+                        if (!res) return std::unexpected(res.error());
                 }
                 else if (texPath.find("Normal") != std::string::npos) {
-                        tex = material->setTexture("normal", fileDirectory + texPath, VK_FILTER_NEAREST,
-                                                   TextureType::DATA);
-                        if (!tex) return std::unexpected(tex.error());
+                        auto texId = ResourceManager::addTexture(
+                                texPath,
+                                fileDirectory + texPath,
+                                VK_FILTER_NEAREST,
+                                TextureType::DATA
+                        );
+                        if (!texId) return std::unexpected(texId.error());
+
+                        auto res = material->setProperty(
+                                "normalTex",
+                                texId.value()->bindlessIndex
+                        );
+                        if (!res) return std::unexpected(res.error());
                 }
         }
 

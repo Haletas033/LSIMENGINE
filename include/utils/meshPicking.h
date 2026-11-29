@@ -12,7 +12,7 @@
 class Engine;
 class MeshPicking {
 private:
-    static std::optional<LSIM::Error> handleMeshPicking(GLFWwindow* window, double mouseX, double mouseY,
+    static std::expected<void, LSIM::Error> handleMeshPicking(GLFWwindow* window, double mouseX, double mouseY,
         const int windowWidth, const int windowHeight, const Camera& camera, SharedState& sharedState) {
         glfwGetCursorPos(window, &mouseX, &mouseY);
 
@@ -21,16 +21,16 @@ private:
             const auto rayDir = GetMouseRay(
                 static_cast<float>(mouseX),
                 static_cast<float>(mouseY),
-                camera.projection,
-                camera.view,
+                camera.getCameraUBO().projection,
+                camera.getCameraUBO().view,
                 viewport
             );
-            if (const auto e = pickMesh(Registry::getDefaultRegistry(), camera.position, rayDir); e.has_value()) {
+            if (const auto e = pickMesh(Registry::getDefaultRegistry(), camera.getPosition(), rayDir); e.has_value()) {
                 sharedState.current_entities() = {e.value()};
             }
         }
 
-        return std::nullopt;
+        return {};
     }
 
     friend class Engine;

@@ -6,6 +6,7 @@
 #include "scene/camera.h"
 #include "scene/scene.h"
 #include "utils/defaults.h"
+#include "vk/context.h"
 
 class Engine {
 private:
@@ -21,16 +22,17 @@ private:
         GLFWwindow* window = nullptr;
         std::string workingDir;
         SharedState sharedState{};
+        Context context{};
         Inputs inputs{};
         EditorInputs editorInputs{};
         EntityHandle skybox = EntityHandle::invalid();
 
-        [[nodiscard]] std::optional<LSIM::Error> initializeConfig();
-        [[nodiscard]] std::optional<LSIM::Error> loadShaders();
-        [[nodiscard]] std::optional<LSIM::Error> loadResources();
-        [[nodiscard]] std::optional<LSIM::Error> initializeSystems();
-        [[nodiscard]] static std::optional<LSIM::Error> initializeScripts();
-        [[nodiscard]] std::optional<LSIM::Error> updateSystems();
+        [[nodiscard]] std::expected<void, LSIM::Error> initializeConfig();
+        [[nodiscard]] std::expected<void, LSIM::Error> loadShaders();
+        [[nodiscard]] std::expected<void, LSIM::Error> loadResources();
+        [[nodiscard]] std::expected<void, LSIM::Error> initializeSystems();
+        [[nodiscard]] std::optional<LSIM::Error> initializeScripts();
+        [[nodiscard]] std::expected<void, LSIM::Error> updateSystems();
 
         void updateAspect();
 
@@ -39,8 +41,8 @@ private:
 public:
         Engine(int argc, char **argv);
 
-        [[nodiscard]] std::optional<LSIM::Error> start();
-        [[nodiscard]] std::optional<LSIM::Error> update();
+        [[nodiscard]] std::expected<void, LSIM::Error> start();
+        [[nodiscard]] std::expected<void, LSIM::Error> update();
 
         ~Engine();
 };

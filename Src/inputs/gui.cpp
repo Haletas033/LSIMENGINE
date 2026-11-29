@@ -5,11 +5,13 @@
 #include <algorithm>
 
 #include "engineContext.h"
+#include "../../cmake-build-release/_deps/imgui-src/backends/imgui_impl_vulkan.h"
 #include "ECS/name.h"
 #include "editor/sharedState.h"
 #include "geometry/transform.traits.h"
 
 #include "utils/texture.h"
+#include "vk/context.h"
 
 Gui::Node *Gui::root = nullptr;
 
@@ -22,7 +24,7 @@ std::unordered_map<std::string, ImColor> Gui::colourMap = {
 
 #undef COL
 
-void Gui::Initialize(GLFWwindow *window) {
+void Gui::Initialize(GLFWwindow* window, const Context& context) {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         const ImGuiIO &io = ImGui::GetIO();
@@ -30,25 +32,63 @@ void Gui::Initialize(GLFWwindow *window) {
 
         ImGui::StyleColorsDark();
 
-        ImGui_ImplGlfw_InitForOpenGL(window, true);
-        ImGui_ImplOpenGL3_Init("#version 330");
+        VkDescriptorPoolSize poolSize {
+                .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .descriptorCount = 1000
+            };
+
+        VkDescriptorPoolCreateInfo poolCreateInfo {
+                .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+                .maxSets = 1000,
+                .poolSizeCount = 1,
+                .pPoolSizes = &poolSize
+            };
+
+        VkDescriptorPool imguiPool{};
+        vkCreateDescriptorPool(context.device.getLogicalDevice(), &poolCreateInfo, nullptr, &imguiPool);
+
+        ImGui_ImplVulkan_InitInfo vulkanInitInfo {
+                .ApiVersion = VK_API_VERSION_1_3,
+                .Instance = context.instance,
+                .PhysicalDevice = context.device.getDevice(),
+                .Device = context.device.getLogicalDevice(),
+                .QueueFamily = context.device.getGraphicsQueueFamily(),
+                .Queue = context.device.getGraphicsQueue(),
+                .DescriptorPool = imguiPool,
+                .RenderPass = context.lightingRenderPass.get(),
+                .MinImageCount = 2,
+                .ImageCount = static_cast<uint32_t>(context.swapchain.getImagesViews().size()),
+                .MSAASamples = VK_SAMPLE_COUNT_1_BIT,
+                .PipelineCache = VK_NULL_HANDLE,
+                .Subpass = 0,
+                .DescriptorPoolSize = 0,
+                .UseDynamicRendering = VK_FALSE,
+                .PipelineRenderingCreateInfo = {},
+                .Allocator = nullptr,
+                .CheckVkResultFn = nullptr,
+                .MinAllocationSize = 0
+        };
+
+        ImGui_ImplGlfw_InitForVulkan(window, true);
+        ImGui_ImplVulkan_Init(&vulkanInitInfo);
         root = new Node{std::nullopt, nullptr, {}};
 }
 
 
 void Gui::Begin() {
-        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplVulkan_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 }
 
-void Gui::End() {
+void Gui::End(Context& context) {
         ImGui::Render();
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), context.command.getBuffers()[context.currentFrame]);
 }
 
 void Gui::CleanUp() {
-        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplVulkan_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
 }
@@ -83,15 +123,18 @@ std::expected<void, LSIM::Error> Gui::AddTexture(
                 for (const EntityHandle &mesh: currentMeshes) {
                         auto *material = registry.getComponent<Material>(mesh);
                         if (!material) continue;
-                        auto matTex = material->setTexture(
-                                slotName,
-                                workingDir + "resources/" + fileName,
-                                VK_FILTER_NEAREST,
-                                TextureType::COLOR
+
+                        auto texId = ResourceManager::getTexture(slotName);
+                        if (!texId) return std::unexpected(texId.error());
+
+                        auto matTex = material->setProperty(
+                                "albedoTex", texId.value()->bindlessIndex
                         );
                         if (!matTex) return std::unexpected(matTex.error());
                 }
         }
+
+        return {};
 }
 
 void Gui::RemoveTexture(const std::string &slotName, Registry &registry, const std::set<EntityHandle> &currentMeshes) {
@@ -99,7 +142,7 @@ void Gui::RemoveTexture(const std::string &slotName, Registry &registry, const s
                 for (const EntityHandle &mesh: currentMeshes) {
                         auto *material = registry.getComponent<Material>(mesh);
                         if (!material) continue;
-                        material->removeTexture(slotName);
+                        material->setProperty(slotName, static_cast<uint32_t>(0));
                 }
         }
 }
@@ -166,8 +209,8 @@ void Gui::Console() {
         }
 }
 
-void Gui::SceneGUI(EntityHandle skybox, glm::vec4 &ambientLightColour,
-                   float &ambientLightIntensity) {
+std::expected<void, LSIM::Error> Gui::SceneGUI(EntityHandle skybox, glm::vec4& ambientLightColour,
+                                               float& ambientLightIntensity) {
         if (ImGui::CollapsingHeader("Scene")) {
                 if (ImGui::Button("Set Skybox")) {
                         std::array<std::string, 6> faces;
@@ -205,14 +248,21 @@ void Gui::SceneGUI(EntityHandle skybox, glm::vec4 &ambientLightColour,
                                 VK_FILTER_NEAREST,
                                 TextureType::COLOR
                         );
-                        if (!tex) return;
+                        if (!tex) return std::unexpected(tex.error());
 
-                        Registry::getDefaultRegistry().getComponent<Material>(skybox)->addTexture("skybox");
+                        auto texId = ResourceManager::getTexture("skybox");
+                        if (!texId) return std::unexpected(texId.error());
+
+                        Registry::getDefaultRegistry().getComponent<Material>(skybox)->setProperty(
+                                "albedoTex", texId.value()->bindlessIndex
+                        );
                 }
 
                 ImGui::ColorEdit4("Ambient Light Colour", glm::value_ptr(ambientLightColour));
                 ImGui::InputFloat("Ambient Light Intensity", &ambientLightIntensity);
         }
+
+        return {};
 }
 
 void Gui::DrawNode(Node *node, std::optional<EntityHandle> &clickedMesh, Registry &registry) {

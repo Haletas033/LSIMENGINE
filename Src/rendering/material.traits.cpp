@@ -77,86 +77,6 @@ std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
 
                         ImGui::PopID();
                 }
-
-                ImGui::SeparatorText("Textures:");
-
-                std::string textureToRemove;
-                for (const auto&[name, path] : material->getTextures()) {
-                        ImGui::PushID(name.c_str());
-
-                        if (ImGui::Button(name.c_str())) {
-                                auto tex = material->setTexture(
-                                        name,
-                                        IO::OpenDialog("Image Files\0*.png;*.jpg;*.jpeg;*.bmp;*.tga;*.hdr\0\0"),
-                                        VK_FILTER_NEAREST,
-                                        TextureType::COLOR
-                                );
-
-                                if (!tex) return std::unexpected(tex.error());
-                        }
-
-                        ImGui::SameLine();
-
-                        ImGui::SetCursorPosX(
-                                ImGui::GetWindowContentRegionMax().x -
-                                ImGui::CalcTextSize("-").x -
-                                ImGui::GetStyle().FramePadding.x * 2
-                        );
-
-                        if (ImGui::SmallButton("-")) {
-                                textureToRemove = name;
-                        }
-
-                        ImGui::Text("Path: %s", path.c_str());
-
-                        ImGui::PopID();
-                }
-
-                if (!textureToRemove.empty()) {
-                        material->removeTexture(textureToRemove);
-                }
-
-                static char textureName[128] = "";
-
-                if (ImGui::Button("+ Add Texture")) {
-                        textureName[0] = '\0';
-                        ImGui::OpenPopup("Add Texture");
-                }
-
-                if (ImGui::BeginPopup("Add Texture")) {
-                        ImGui::InputText("Name", textureName, IM_ARRAYSIZE(textureName));
-
-                        if (ImGui::Button("Choose Image")) {
-                                if (textureName[0] != '\0') {
-                                        const std::string path = IO::OpenDialog(
-                                            "Image Files\0"
-                                            "*.png;*.jpg;*.jpeg;*.bmp;*.tga;*.hdr\0"
-                                            "\0"
-                                        );
-
-                                        if (!path.empty()) {
-                                                auto tex = material->addTexture(
-                                                        textureName,
-                                                        path,
-                                                        VK_FILTER_NEAREST,
-                                                        TextureType::COLOR
-                                                );
-                                                if ((!tex && tex.error().code != LSIM::ErrorCode::LSIM_TEXTURE_EXISTS) || tex) {
-                                                        return std::unexpected(tex.error());
-                                                }
-                                                ImGui::CloseCurrentPopup();
-                                        }
-                                }
-                        }
-
-                        ImGui::SameLine();
-
-                        if (ImGui::Button("Cancel")) {
-                                ImGui::CloseCurrentPopup();
-                        }
-
-                        ImGui::EndPopup();
-                }
         }
 
         return {};
@@ -189,23 +109,6 @@ std::vector<uint8_t> ComponentTraits<Material>::serialize(Registry& registry, co
                 std::visit([&append](const auto& v) {
                     append(&v, sizeof(v));
                 }, value);
-        }
-
-        // Texture count
-        const auto textureCount =
-                static_cast<std::uint32_t>(material->getTextures().size());
-        append(&textureCount, sizeof(textureCount));
-
-        for (const auto& [name, path] : material->getTextures()) {
-                // Serialize name
-                const auto nameSize = static_cast<std::uint32_t>(name.size());
-                append(&nameSize, sizeof(nameSize));
-                append(name.data(), name.size());
-
-                // Serialize path
-                const auto pathSize = static_cast<std::uint32_t>(path.size());
-                append(&pathSize, sizeof(pathSize));
-                append(path.data(), path.size());
         }
 
         const std::string shader = material->getPipeline();
@@ -284,23 +187,6 @@ std::expected<std::any, LSIM::Error> ComponentTraits<Material>::deserialize(
                                 result.setProperty(name, mat4);
                                 break;
                 }
-        }
-
-        // Textures
-        std::uint32_t textureCount;
-        read(&textureCount, sizeof(textureCount));
-
-        for (std::uint32_t i = 0; i < textureCount; ++i) {
-                const std::string name = readString();
-                const std::string path = readString();
-
-                auto tex = result.setTexture(
-                        name,
-                        path,
-                        VK_FILTER_NEAREST,
-                        TextureType::COLOR
-                );
-                if (!tex) return std::unexpected(tex.error());
         }
 
         // Shader

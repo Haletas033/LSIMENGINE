@@ -31,38 +31,42 @@ std::expected<void, LSIM::Error> Scene::createDefaultScene(SharedState& sharedSt
 	sharedState.current_entities() = {*firstCube};
 	Registry::getDefaultRegistry().getComponent<Name>(*firstCube)->value = "First Cube";
 
-	//Skybox faces
-	const std::array<std::string, 6> faces = {
-		"skybox/right.jpg",
-		"skybox/left.jpg",
-		"skybox/top.jpg",
-		"skybox/bottom.jpg",
-		"skybox/front.jpg",
-		"skybox/back.jpg",
-	};
-
-	auto tex = ResourceManager::addCubeMapTexture(
-		"skybox",
-		faces,
-		VK_FILTER_LINEAR,
-		TextureType::COLOR
-	);
-	if (!tex) return std::unexpected(tex.error());
-
-	Material skyboxMat;
-	skyboxMat.addPipeline("skyboxShader");
-	skyboxMat.addTexture("skybox");
-	auto mesh = Mesh::create(
-		Primitive::CUBE,
-		MeshMode::STATIC,
-		Registry::getDefaultRegistry(),
-		MeshPool::getDefaultMeshPool(),
-		skyboxMat
-	);
-	if (!mesh) return std::unexpected(mesh.error());
-	skybox = *mesh;
-
-	Registry::getDefaultRegistry().getComponent<Name>(skybox)->value = "Skybox";
+	// //Skybox faces
+	// const std::array<std::string, 6> faces = {
+	// 	"skybox/right.jpg",
+	// 	"skybox/left.jpg",
+	// 	"skybox/top.jpg",
+	// 	"skybox/bottom.jpg",
+	// 	"skybox/front.jpg",
+	// 	"skybox/back.jpg",
+	// };
+	//
+	// auto tex = ResourceManager::addCubeMapTexture(
+	// 	"skybox",
+	// 	faces,
+	// 	VK_FILTER_LINEAR,
+	// 	TextureType::COLOR
+	// );
+	// if (!tex) return std::unexpected(tex.error());
+	//
+	// Material skyboxMat;
+	// skyboxMat.addPipeline("skyboxShader");
+	// auto texId = ResourceManager::getTexture("skybox");
+	//
+	// if (!texId) return std::unexpected(texId.error());
+	//
+	// skyboxMat.setProperty("albedoTex", texId.value()->bindlessIndex);
+	// auto mesh = Mesh::create(
+	// 	Primitive::CUBE,
+	// 	MeshMode::STATIC,
+	// 	Registry::getDefaultRegistry(),
+	// 	MeshPool::getDefaultMeshPool(),
+	// 	skyboxMat
+	// );
+	// if (!mesh) return std::unexpected(mesh.error());
+	// skybox = *mesh;
+	//
+	// Registry::getDefaultRegistry().getComponent<Name>(skybox)->value = "Skybox";
 
 	engineLogger("stdInfo", "Successfully created the default scene");
 

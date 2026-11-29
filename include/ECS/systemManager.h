@@ -234,10 +234,11 @@ public:
         }
 
         void update(
-    const SystemStage stage,
-    Registry& registry,
-    const float deltaTime
-) {
+                Context& context,
+                const SystemStage stage,
+                Registry& registry,
+                const float deltaTime
+        ) {
                 if (isDirty) {
                         rebuildExecutionOrders();
                 }
@@ -249,7 +250,7 @@ public:
                         auto& data = systems.at(type);
 
                         if (data.isEnabled) {
-                                data.system->update(TODO, registry, deltaTime);
+                                data.system->update(context, registry, deltaTime);
                         }
                 }
         }

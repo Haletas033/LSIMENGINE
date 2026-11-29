@@ -2,7 +2,13 @@
 
 #include "inputs/gui.h"
 
-std::optional<LSIM::Error> EditorGUI::updateGUI(SharedState& sharedState, Scene& scene, const EntityHandle skybox, const double mouseX, const double mouseY) {
+SharedState* EditorGUI::s_sharedState = nullptr;
+EntityHandle* EditorGUI::s_skybox = nullptr;
+Scene* EditorGUI::s_scene = nullptr;
+double* EditorGUI::s_mouseX = nullptr;
+double* EditorGUI::s_mouseY = nullptr;
+
+std::expected<void, LSIM::Error> EditorGUI::updateGUI(Context& context) {
         Gui::Begin();
 
         const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
@@ -15,10 +21,10 @@ std::optional<LSIM::Error> EditorGUI::updateGUI(SharedState& sharedState, Scene&
 
         ImGui::Begin("Main UI", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
-        Gui::Main(Registry::getDefaultRegistry(), sharedState);
-        Gui::SceneGUI(skybox, scene.ambientLightColour, scene.ambientLightIntensity);
+        Gui::Main(Registry::getDefaultRegistry(), *s_sharedState);
+        Gui::SceneGUI(*s_skybox, s_scene->ambientLightColour, s_scene->ambientLightIntensity);
 
-        Gui::Debug(mouseX, mouseY);
+        Gui::Debug(*s_mouseX, *s_mouseY);
 
         ImGui::End();
 
@@ -30,7 +36,7 @@ std::optional<LSIM::Error> EditorGUI::updateGUI(SharedState& sharedState, Scene&
 
         ImGui::Begin("Hierarchy", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
-        if (std::optional<EntityHandle> clickedMesh = Gui::Hierarchy(Registry::getDefaultRegistry()); clickedMesh) sharedState.current_entities() = {clickedMesh.value()};
+        if (std::optional<EntityHandle> clickedMesh = Gui::Hierarchy(Registry::getDefaultRegistry()); clickedMesh) s_sharedState->current_entities() = {clickedMesh.value()};
 
         ImGui::End();
 
@@ -46,7 +52,7 @@ std::optional<LSIM::Error> EditorGUI::updateGUI(SharedState& sharedState, Scene&
 
         ImGui::End();
 
-        Gui::End();
+        Gui::End(context);
 
-        return std::nullopt;
+        return {};
 }

@@ -55,6 +55,9 @@ public:
                 Pipeline pipeline
         );
 
+        [[nodiscard]] static VkDescriptorSetLayout& getBindlessLayout() { return bindlessSetLayout; }
+        [[nodiscard]] static VkDescriptorSet& getBindlessSet() { return bindlessSet; }
+
         static void clear();
 };
 

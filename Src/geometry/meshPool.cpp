@@ -2,6 +2,18 @@
 
 #include "vk/command.h"
 
+GPUMeshBuffer::GPUMeshBuffer(
+        Buffer&& vertexBuffer,
+        Buffer&& indexBuffer,
+        const uint32_t indexCount,
+        const uint32_t vertexCount,
+        const MeshMode mode
+) : vertexBuffer(std::move(vertexBuffer)),
+    indexBuffer(std::move(indexBuffer)),
+    vertexCount(vertexCount),
+    indexCount(indexCount),
+    mode(mode) {}
+
 uint64_t MeshPool::hashBytes(const void *data, const size_t size, uint64_t hash) {
         const auto* bytes = static_cast<const uint8_t*>(data);
 
@@ -71,8 +83,8 @@ std::expected<MeshHandle, LSIM::Error> MeshPool::allocate(
         uint32_t index = nextFreeHead;
 
         GPUMeshBuffer gpuBuffer{
-                std::move(*vertexBuffer),
-                std::move(*indexBuffer),
+                (std::move(*vertexBuffer)),
+                (std::move(*indexBuffer)),
                 static_cast<uint32_t>(indices.size()),
                 static_cast<uint32_t>(vertices.size()),
                 mode

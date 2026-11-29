@@ -15,6 +15,7 @@
 #include "utils/fileIO.h"
 
 #include "editor/sharedState.h"
+#include "vk/context.h"
 
 
 class Gui {
@@ -29,11 +30,11 @@ public:
 
     static Node* root;
 
-    static void Initialize(GLFWwindow* window);
+    static void Initialize(GLFWwindow* window, const Context& context);
 
     static void Begin();
 
-    static void End();
+    static void End(Context& context);
 
     static void CleanUp();
 
@@ -49,7 +50,8 @@ public:
 
     static void Console();
 
-    static void SceneGUI(EntityHandle skybox, glm::vec4 &ambientLightColour, float &ambientLightIntensity);
+    static std::expected<void, LSIM::Error> SceneGUI(EntityHandle skybox, glm::vec4& ambientLightColour,
+                                                     float& ambientLightIntensity);
 
     static void DrawNode(Node *node, std::optional<EntityHandle> &clickedMesh, Registry &registry);
 

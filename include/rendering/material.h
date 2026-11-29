@@ -11,7 +11,7 @@
 #include "resources/resourceManager.h"
 #include "utils/logging/log.h"
 
-using MaterialProperty = std::variant<int, float, glm::vec3, glm::vec4, glm::mat3, glm::mat4>;
+using MaterialProperty = std::variant<uint32_t, int, float, glm::vec3, glm::vec4, glm::mat3, glm::mat4>;
 
 enum class PropertyType {
         INT,
