@@ -86,8 +86,11 @@ float speed = 1.0f;
 
 std::expected<void, LSIM::Error> Camera::update(const uint32_t frameIndex) {
         UBO.view = glm::lookAt(position, position + orientation, up);
-        UBO.projection = glm::perspective(glm::radians(FOV), static_cast<float>(width) / static_cast<float>(height), near, far);
-        UBO.projection[1][1] *= -1.0f;
+        UBO.proj = glm::perspective(glm::radians(FOV), static_cast<float>(width) / static_cast<float>(height), near, far);
+        UBO.proj[1][1] *= -1.0f;
+        UBO.invView = glm::inverse(UBO.view);
+        UBO.invProj = glm::inverse(UBO.proj);
+        UBO.cameraPos = position;
         if (auto res = perFrameUBOs[frameIndex].upload(&UBO); !res) {
                 return std::unexpected(res.error());
         }
@@ -135,6 +138,10 @@ void Camera::Inputs(GLFWwindow* window, float deltaTime) {
         if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
+                if (glfwRawMouseMotionSupported()) {
+                        glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+                }
+
                 double mouseX, mouseY;
                 glfwGetCursorPos(window, &mouseX, &mouseY);
 
@@ -170,6 +177,7 @@ void Camera::Inputs(GLFWwindow* window, float deltaTime) {
         }
         else if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_RELEASE) {
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_FALSE);
                 firstMouseMove = true;
         }
 

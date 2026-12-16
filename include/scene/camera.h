@@ -16,8 +16,12 @@
 #include "vk/device.h"
 
 struct CameraUBO {
-        glm::mat4 view{};
-        glm::mat4 projection{};
+        glm::mat4 view{1.0f};
+        glm::mat4 proj{1.0f};
+        glm::mat4 invView = glm::inverse(view);
+        glm::mat4 invProj = glm::inverse(proj);
+        glm::vec3 cameraPos{0.f, 0.f, 0.f};
+        float _padding{};
 };
 
 class Camera {
@@ -35,7 +39,7 @@ private:
         double lastMouseY = 0.0;
 
         float FOV = 90.f;
-        float near = 0.f;
+        float near = 0.1f;
         float far = 1000.f;
 
         CameraUBO UBO;
@@ -62,6 +66,8 @@ public:
         [[nodiscard]] CameraUBO getCameraUBO() const { return UBO; }
 
         [[nodiscard]] CameraDirection getDirection() const;
+
+        friend class Context;
 };
 
 #endif

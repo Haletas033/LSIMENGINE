@@ -21,7 +21,7 @@ private:
             const auto rayDir = GetMouseRay(
                 static_cast<float>(mouseX),
                 static_cast<float>(mouseY),
-                camera.getCameraUBO().projection,
+                camera.getCameraUBO().proj,
                 camera.getCameraUBO().view,
                 viewport
             );

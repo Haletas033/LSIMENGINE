@@ -8,10 +8,9 @@
 #include <chrono>
 #include <GLFW/glfw3.h>
 
-#include <glm/gtc/matrix_transform.hpp>
-
 #include "geometry/primitive.h"
 #include "resources/resourceManager.h"
+#include "scene/camera.h"
 #include "vk/attachment.h"
 #include "vk/device.h"
 #include "vk/ubo.h"
@@ -28,7 +27,6 @@ Context::Context(Context&& other) noexcept
           gbufferRenderPass(std::move(other.gbufferRenderPass)),
           gbufferFramebuffers(std::move(other.gbufferFramebuffers)),
           gbufferPipeline(std::move(other.gbufferPipeline)),
-          gbufferDescriptorSet(std::move(other.gbufferDescriptorSet)),
 
           lightingRenderPass(std::move(other.lightingRenderPass)),
           lightingFramebuffers(std::move(other.lightingFramebuffers)),
@@ -45,6 +43,9 @@ Context::Context(Context&& other) noexcept
           currentFrame(other.currentFrame),
           imagesInFlight(std::move(other.imagesInFlight))
 {
+        ResourceManager::setDevice(&device);
+        ResourceManager::setCommand(&command);
+
         other.instance = VK_NULL_HANDLE;
         other.debugMessenger = VK_NULL_HANDLE;
         other.surface = VK_NULL_HANDLE;
@@ -63,13 +64,16 @@ Context& Context::operator=(Context&& other) noexcept {
         debugMessenger = other.debugMessenger;
         surface = other.surface;
         device = std::move(other.device);
+
+        ResourceManager::setDevice(&device);
+        ResourceManager::setCommand(&command);
+
         swapchain = std::move(other.swapchain);
         attachments = std::move(other.attachments);
 
         gbufferRenderPass = std::move(other.gbufferRenderPass);
         gbufferFramebuffers = std::move(other.gbufferFramebuffers);
         gbufferPipeline = std::move(other.gbufferPipeline);
-        gbufferDescriptorSet = std::move(other.gbufferDescriptorSet);
 
         lightingRenderPass = std::move(other.lightingRenderPass);
         lightingFramebuffers = std::move(other.lightingFramebuffers);
@@ -260,18 +264,18 @@ void Context::destroyDebugMessenger() {
         debugMessenger = VK_NULL_HANDLE;
 }
 
-std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
+std::expected<Context, LSIM::Error> Context::createBase(GLFWwindow* window) {
         Context context{};
 
         auto instance = createInstance();
         if (!instance) return {std::unexpected(instance.error())};
         context.instance = instance.value();
 
-        #ifndef NDEBUG
+#ifndef NDEBUG
         auto debugMessenger = createDebugMessenger(context.instance);
         if (!debugMessenger) return std::unexpected(debugMessenger.error());
         context.debugMessenger = debugMessenger.value();
-        #endif
+#endif
 
         if (const VkResult result = glfwCreateWindowSurface(context.instance, window, nullptr, &context.surface); result != VK_SUCCESS) {
                 return std::unexpected(
@@ -290,25 +294,29 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         ResourceManager::setDevice(&context.device);
         ResourceManager::init();
 
-        auto swapchain = Swapchain::create(
+        return context;
+}
+
+std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window, Camera& camera) {
+        auto swapchainRes = Swapchain::create(
                 window,
-                context.surface,
-                context.device.getDevice(),
-                context.device
+                surface,
+                device.getDevice(),
+                device
         );
-        if (!swapchain)
-                return std::unexpected(swapchain.error());
-        context.swapchain = std::move(*swapchain);
-        context.imagesInFlight.resize(
-            context.swapchain.getImagesViews().size(),
+        if (!swapchainRes)
+                return std::unexpected(swapchainRes.error());
+        swapchain = std::move(*swapchainRes);
+        imagesInFlight.resize(
+            swapchain.getImagesViews().size(),
             VK_NULL_HANDLE
         );
 
-        const auto extent = context.swapchain.getExtent();
+        const auto extent = swapchain.getExtent();
 
         // Albedo
         auto albedoAttachment = Attachment::create(
-                context.device,
+                device,
                 VK_FORMAT_R8G8B8A8_UNORM,
                 extent,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -318,11 +326,11 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         if (!albedoAttachment)
                 return std::unexpected(albedoAttachment.error());
 
-        context.attachments.push_back(std::move(*albedoAttachment));
+        attachments.push_back(std::move(*albedoAttachment));
 
         // Normal
         auto normalAttachment = Attachment::create(
-                context.device,
+                device,
                 VK_FORMAT_R16G16B16A16_SFLOAT,
                 extent,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -332,11 +340,11 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         if (!normalAttachment)
                 return std::unexpected(normalAttachment.error());
 
-        context.attachments.push_back(std::move(*normalAttachment));
+        attachments.push_back(std::move(*normalAttachment));
 
         // Emissive
         auto emissiveAttachment = Attachment::create(
-                context.device,
+                device,
                 VK_FORMAT_R8G8B8A8_UNORM,
                 extent,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -346,17 +354,17 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         if (!emissiveAttachment)
                 return std::unexpected(emissiveAttachment.error());
 
-        context.attachments.push_back(std::move(*emissiveAttachment));
+        attachments.push_back(std::move(*emissiveAttachment));
 
         // Depth
         auto depthFormat =
-                Attachment::getOptimalDepthBufferFormat(context.device.getDevice());
+                Attachment::getOptimalDepthBufferFormat(device.getDevice());
 
         if (!depthFormat)
                 return std::unexpected(depthFormat.error());
 
         auto depthAttachment = Attachment::create(
-                context.device,
+                device,
                 *depthFormat,
                 extent,
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -366,7 +374,7 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         if (!depthAttachment)
                 return std::unexpected(depthAttachment.error());
 
-        context.attachments.push_back(std::move(*depthAttachment));
+        attachments.push_back(std::move(*depthAttachment));
 
         RenderPass::AttachmentDescriptor colorDescriptor {
                 .format = VK_FORMAT_R8G8B8A8_UNORM,
@@ -396,7 +404,7 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         };
 
         RenderPass::AttachmentDescriptor depthDescriptor {
-                .format = context.attachments[3].getFormat(),
+                .format = attachments[3].getFormat(),
                 .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
                 .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
                 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -407,116 +415,31 @@ std::expected<Context, LSIM::Error> Context::create(GLFWwindow* window) {
         std::array descriptors{colorDescriptor, normalDescriptor, emissiveDescriptor, depthDescriptor};
 
         auto renderPass = RenderPass::create(
-                context.device.getLogicalDevice(),
+                device.getLogicalDevice(),
                 descriptors
         );
         if (!renderPass)
                 return std::unexpected(renderPass.error());
-        context.gbufferRenderPass = std::move(*renderPass);
+        gbufferRenderPass = std::move(*renderPass);
 
-        context.gbufferFramebuffers.reserve(context.swapchain.getImagesViews().size());
-        for (const auto imageView : context.swapchain.getImagesViews()) {
+        gbufferFramebuffers.reserve(swapchain.getImagesViews().size());
+        for ([[maybe_unused]] const auto imageView : swapchain.getImagesViews()) {
                 auto framebuffer = Framebuffer::create(
-                        context.device.getLogicalDevice(),
-                        context.gbufferRenderPass,
+                        device.getLogicalDevice(),
+                        gbufferRenderPass,
                         {
-                                context.attachments[0].getView(),
-                                context.attachments[1].getView(),
-                                context.attachments[2].getView(),
-                                context.attachments[3].getView()
+                                attachments[0].getView(),
+                                attachments[1].getView(),
+                                attachments[2].getView(),
+                                attachments[3].getView()
                         },
-                        context.swapchain.getExtent()
+                        swapchain.getExtent()
                 );
 
                 if (!framebuffer)
                         return std::unexpected(framebuffer.error());
-                context.gbufferFramebuffers.push_back(std::move(*framebuffer));
+                gbufferFramebuffers.push_back(std::move(*framebuffer));
         }
-
-        context.ubo.cameraPos = glm::vec3(0.0f, 1.0f, 3.0f);
-
-        context.ubo.view = glm::lookAt(
-                context.ubo.cameraPos,
-                glm::vec3(0.0f),
-                glm::vec3(0.0f, 1.0f, 0.0f)
-        );
-
-        context.ubo.proj = glm::perspective(
-                glm::radians(45.0f),
-                static_cast<float>(context.swapchain.getExtent().width) /
-                static_cast<float>(context.swapchain.getExtent().height),
-                0.1f,
-                10000.0f
-        );
-
-        context.ubo.proj[1][1] *= -1.0f;
-
-        context.ubo.invView = glm::inverse(context.ubo.view);
-context.ubo.invProj = glm::inverse(context.ubo.proj);
-
-        for (auto& buffer : context.uniformBuffers) {
-                auto uniformBuffer = Buffer::create(
-                        context.device,
-                        sizeof(context.ubo),
-                        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-                );
-
-                if (!uniformBuffer)
-                        return std::unexpected(uniformBuffer.error());
-                buffer = std::move(*uniformBuffer);
-        }
-
-        DescriptorSet::BindingDescriptor binding{
-                .binding = 0,
-                .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .stage = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
-        };
-
-        std::array bindings = {binding};
-
-        VkDescriptorBufferInfo bufferInfo0{
-                .buffer = context.uniformBuffers[0].getBuffer(),
-                .offset = 0,
-                .range = sizeof(UBO)
-        };
-
-        VkDescriptorBufferInfo bufferInfo1{
-                .buffer = context.uniformBuffers[1].getBuffer(),
-                .offset = 0,
-                .range = sizeof(UBO)
-        };
-
-        DescriptorSet::WriteDescriptor write0{
-                .binding = 0,
-                .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .info = bufferInfo0
-        };
-
-        DescriptorSet::WriteDescriptor write1{
-                .binding = 0,
-                .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .info = bufferInfo1
-        };
-
-        std::array gbufferFrame0Writes{write0};
-        std::array gbufferFrame1Writes{write1};
-
-        std::array<std::span<const DescriptorSet::WriteDescriptor>, 2> writes{
-                std::span{gbufferFrame0Writes},
-                std::span{gbufferFrame1Writes}
-        };
-
-        auto descriptorSet = DescriptorSet::create(
-                context.device.getLogicalDevice(),
-                bindings,
-                writes
-        );
-
-        if (!descriptorSet)
-                return std::unexpected(descriptorSet.error());
-
-        context.gbufferDescriptorSet = std::move(*descriptorSet);
 
         VkSamplerCreateInfo samplerCreateInfo{
                 .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -533,10 +456,10 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
 
         VK_CHECK(
                 vkCreateSampler(
-                        context.device.getLogicalDevice(),
+                        device.getLogicalDevice(),
                         &samplerCreateInfo,
                         nullptr,
-                        &context.sampler
+                        &sampler
                 ),
                 LSIM::ErrorCode::VK_CREATE_SAMPLER_FAILURE
         );
@@ -553,21 +476,21 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
 
         PipelineConfig config {};
 
-        auto gbufferPipeline = Pipeline::create(
-                context.device.getLogicalDevice(),
-                context.swapchain.getExtent(),
-                context.gbufferRenderPass.get(),
+        auto gbufferPipelineRes = Pipeline::create(
+                device.getLogicalDevice(),
+                swapchain.getExtent(),
+                gbufferRenderPass.get(),
                 {vertex, fragment},
-        {context.gbufferDescriptorSet.getLayout(), ResourceManager::getBindlessLayout()},
+        {camera.getDescriptorSet().getLayout(), ResourceManager::getBindlessLayout()},
                 config
         );
-        if (!gbufferPipeline)
-                return std::unexpected(gbufferPipeline.error());
-        context.gbufferPipeline = std::move(*gbufferPipeline);
+        if (!gbufferPipelineRes)
+                return std::unexpected(gbufferPipelineRes.error());
+        gbufferPipeline = std::move(*gbufferPipelineRes);
 
         // Lighting
         RenderPass::AttachmentDescriptor presentDescriptor{
-                .format = context.swapchain.getImageFormat(),
+                .format = swapchain.getImageFormat(),
                 .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
                 .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
                 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -577,24 +500,24 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
 
         std::array lightingDescriptors = {presentDescriptor};
 
-        auto lightingRenderPass = RenderPass::create(context.device.getLogicalDevice(), lightingDescriptors);
+        auto lightingRenderPassRes = RenderPass::create(device.getLogicalDevice(), lightingDescriptors);
 
-        if (!lightingRenderPass)
-                return std::unexpected(lightingRenderPass.error());
-        context.lightingRenderPass = std::move(*lightingRenderPass);
+        if (!lightingRenderPassRes)
+                return std::unexpected(lightingRenderPassRes.error());
+        lightingRenderPass = std::move(*lightingRenderPassRes);
 
-        for (const auto imageView : context.swapchain.getImagesViews()) {
+        for (const auto imageView : swapchain.getImagesViews()) {
                 auto framebuffer = Framebuffer::create(
-                        context.device.getLogicalDevice(),
-                        context.lightingRenderPass,
+                        device.getLogicalDevice(),
+                        lightingRenderPass,
                         {imageView},
-                        context.swapchain.getExtent()
+                        swapchain.getExtent()
                 );
 
                 if (!framebuffer)
                         return std::unexpected(framebuffer.error());
 
-                context.lightingFramebuffers.push_back(std::move(*framebuffer));
+                lightingFramebuffers.push_back(std::move(*framebuffer));
         }
 
         std::array lightingBindings{
@@ -606,29 +529,50 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
         };
 
         VkDescriptorImageInfo albedoInfo{
-                .sampler = context.sampler,
-                .imageView = context.attachments[0].getView(),
+                .sampler = sampler,
+                .imageView = attachments[0].getView(),
                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
         };
 
         VkDescriptorImageInfo normalInfo{
-                .sampler = context.sampler,
-                .imageView = context.attachments[1].getView(),
+                .sampler = sampler,
+                .imageView = attachments[1].getView(),
                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
         };
 
         VkDescriptorImageInfo emissiveInfo{
-                .sampler = context.sampler,
-                .imageView = context.attachments[2].getView(),
+                .sampler = sampler,
+                .imageView = attachments[2].getView(),
                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
         };
 
         VkDescriptorImageInfo depthInfo{
-                .sampler = context.sampler,
-                .imageView = context.attachments[3].getView(),
+                .sampler = sampler,
+                .imageView = attachments[3].getView(),
                 .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
         };
 
+        VkDescriptorBufferInfo cameraBufferInfo0{
+                .buffer = camera.perFrameUBOs[0].getBuffer(),
+                .offset = 0,
+                .range = sizeof(UBO)
+        };
+        VkDescriptorBufferInfo cameraBufferInfo1{
+                .buffer = camera.perFrameUBOs[1].getBuffer(),
+                .offset = 0,
+                .range = sizeof(UBO)
+        };
+
+        DescriptorSet::WriteDescriptor cameraWrite0{
+                .binding = 0,
+                .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                .info = cameraBufferInfo0
+        };
+        DescriptorSet::WriteDescriptor cameraWrite1{
+                .binding = 0,
+                .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                .info = cameraBufferInfo1
+        };
         DescriptorSet::WriteDescriptor albedoWrite{
                 .binding = 1,
                 .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -650,19 +594,19 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
                 .info = depthInfo
         };
 
-        std::array lightingFrame0Writes{write0, albedoWrite, normalWrite, emissiveWrite, depthWrite};
-        std::array lightingFrame1Writes{write1, albedoWrite, normalWrite, emissiveWrite, depthWrite};
+        std::array lightingFrame0Writes{cameraWrite0, albedoWrite, normalWrite, emissiveWrite, depthWrite};
+        std::array lightingFrame1Writes{cameraWrite1, albedoWrite, normalWrite, emissiveWrite, depthWrite};
 
-        auto lightingDescriptorSet = DescriptorSet::create(
-                context.device.getLogicalDevice(),
+        auto lightingDescriptorSetRes = DescriptorSet::create(
+                device.getLogicalDevice(),
                 lightingBindings,
                 {lightingFrame0Writes, lightingFrame1Writes}
         );
 
-        if (!lightingDescriptorSet)
-                return std::unexpected(lightingDescriptorSet.error());
+        if (!lightingDescriptorSetRes)
+                return std::unexpected(lightingDescriptorSetRes.error());
 
-        context.lightingDescriptorSet = std::move(*lightingDescriptorSet);
+        lightingDescriptorSet = std::move(*lightingDescriptorSetRes);
 
         ShaderStage lightingVertex {
                 "shaders/lighting.vert.spv",
@@ -681,56 +625,53 @@ context.ubo.invProj = glm::inverse(context.ubo.proj);
         lightingConfig.depthTest = false;
         lightingConfig.depthWrite = false;
 
-        auto lightingPipeline = Pipeline::create(
-                context.device.getLogicalDevice(),
-                context.swapchain.getExtent(),
-                context.lightingRenderPass.get(),
+        auto lightingPipelineRes = Pipeline::create(
+                device.getLogicalDevice(),
+                swapchain.getExtent(),
+                lightingRenderPass.get(),
                 {lightingVertex, lightingFragment},
-                {context.lightingDescriptorSet.getLayout()},
+                {lightingDescriptorSet.getLayout()},
                 lightingConfig
         );
 
-        if (!lightingPipeline)
-                return std::unexpected(lightingPipeline.error());
-        context.lightingPipeline = std::move(*lightingPipeline);
+        if (!lightingPipelineRes)
+                return std::unexpected(lightingPipelineRes.error());
+        lightingPipeline = std::move(*lightingPipelineRes);
 
 
-        auto command = Command::create(context.device, context.swapchain.getImagesViews().size());
-        if (!command)
-                return std::unexpected(command.error());
-        context.command = std::move(*command);
+        auto commandRes = Command::create(device, swapchain.getImagesViews().size());
+        if (!commandRes)
+                return std::unexpected(commandRes.error());
+        command = std::move(*commandRes);
 
-        ResourceManager::setCommand(&context.command);
+        ResourceManager::setCommand(&command);
 
         auto [vertices, indices] = Primitive::GenerateTorus();
-        context.indexCount = indices.size();
+        indexCount = indices.size();
 
-        auto vertexBuffer = Buffer::createFromData(
-                context.device,
-                context.command,
+        auto vertexBufferRes = Buffer::createFromData(
+                device,
+                command,
                 vertices.data(),
                 vertices.size() * sizeof(Vertex),
                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
         );
-        if (!vertexBuffer)
-                return std::unexpected(vertexBuffer.error());
-        context.vertexBuffer = std::move(*vertexBuffer);
+        if (!vertexBufferRes)
+                return std::unexpected(vertexBufferRes.error());
+        vertexBuffer = std::move(*vertexBufferRes);
 
-        auto indexBuffer = Buffer::createFromData(
-                context.device,
-                context.command,
+        auto indexBufferRes = Buffer::createFromData(
+                device,
+                command,
                 indices.data(),
                 indices.size() * sizeof(uint32_t),
                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT
         );
-        if (!indexBuffer)
-                return std::unexpected(indexBuffer.error());
-        context.indexBuffer = std::move(*indexBuffer);
+        if (!indexBufferRes)
+                return std::unexpected(indexBufferRes.error());
+        indexBuffer = std::move(*indexBufferRes);
 
-        context.uniformBuffers[0].upload(&context.ubo);
-        context.uniformBuffers[1].upload(&context.ubo);
-
-        return context;
+        return {};
 }
 
 std::expected<std::pair<VkCommandBuffer, uint32_t>, LSIM::Error> Context::beginFrame() {
@@ -860,7 +801,6 @@ void Context::destroy() {
         gbufferPipeline = {};
         gbufferFramebuffers.clear();
         gbufferRenderPass = {};
-        gbufferDescriptorSet = {};
 
         attachments.clear();
         swapchain = {};

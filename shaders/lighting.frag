@@ -2,7 +2,7 @@
 
 const float PI = 3.141592653589793;
 
-layout(set = 0, binding = 0) uniform UBO {
+layout(set = 0, binding = 0) uniform CameraUBO {
         mat4 view;
         mat4 proj;
         mat4 invView;
@@ -18,7 +18,7 @@ layout(set = 0, binding = 4) uniform sampler2D inDepth;
 layout(location = 0) in vec2 fragUV;
 layout(location = 0) out vec4 fragColor;
 
-const vec3 lightDir = vec3(1, 3, 0);
+const vec3 lightDir = normalize(vec3(1, 3, 0));
 const vec3 lightColor = vec3(1, 1, 1);
 
 float D_GGX(float NdotH, float roughness) {

@@ -14,6 +14,7 @@
 #include "vk/context.h"
 
 Gui::Node *Gui::root = nullptr;
+static VkDescriptorPool imguiPool = VK_NULL_HANDLE;
 
 //Map ANSI codes to there RGB values
 #define COL(NAME, CODE, RGB) { Ansi::NAME, ImColor RGB },
@@ -35,7 +36,7 @@ void Gui::Initialize(GLFWwindow* window, const Context& context) {
         VkDescriptorPoolSize poolSize {
                 .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                 .descriptorCount = 1000
-            };
+        };
 
         VkDescriptorPoolCreateInfo poolCreateInfo {
                 .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -43,9 +44,8 @@ void Gui::Initialize(GLFWwindow* window, const Context& context) {
                 .maxSets = 1000,
                 .poolSizeCount = 1,
                 .pPoolSizes = &poolSize
-            };
+        };
 
-        VkDescriptorPool imguiPool{};
         vkCreateDescriptorPool(context.device.getLogicalDevice(), &poolCreateInfo, nullptr, &imguiPool);
 
         ImGui_ImplVulkan_InitInfo vulkanInitInfo {
@@ -82,14 +82,23 @@ void Gui::Begin() {
         ImGui::NewFrame();
 }
 
-void Gui::End(Context& context) {
+void Gui::End(const Context& context) {
         ImGui::Render();
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), context.command.getBuffers()[context.currentFrame]);
 }
 
-void Gui::CleanUp() {
+void Gui::CleanUp(const Context& context) {
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplGlfw_Shutdown();
+
+        vkDestroyDescriptorPool(
+            context.device.getLogicalDevice(),
+            imguiPool,
+            nullptr
+        );
+
+        imguiPool = VK_NULL_HANDLE;
+
         ImGui::DestroyContext();
 }
 

@@ -96,15 +96,5 @@ std::expected<void, LSIM::Error> Scene::initializeScene(const Device& device, Co
 		}
 	}
 
-	Defaults defaults = EngineContext::getDefaults();
-	auto res = Camera::create(
-		device,
-		static_cast<int>(defaults.defaultWindowWidth),
-		static_cast<int>(defaults.defaultWindowHeight),
-		glm::vec3(0.0f, 0.0f, 2.0f)
-	);
-	if (!res) return std::unexpected(res.error());
-	camera = std::move(*res);
-
 	return {};
 }

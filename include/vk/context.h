@@ -19,6 +19,7 @@
 #include "renderPass.h"
 #include "swapchain.h"
 #include "ubo.h"
+#include "scene/camera.h"
 
 struct GLFWwindow;
 class Context {
@@ -33,7 +34,6 @@ private:
         RenderPass gbufferRenderPass{};
         std::vector<Framebuffer> gbufferFramebuffers{};
         Pipeline gbufferPipeline{};
-        DescriptorSet gbufferDescriptorSet{};
 
         RenderPass lightingRenderPass;
         std::vector<Framebuffer> lightingFramebuffers;
@@ -79,11 +79,10 @@ public:
 
         void destroyDebugMessenger();
 
-        static std::expected<Context, LSIM::Error> create(GLFWwindow *window);
+        static std::expected<Context, LSIM::Error> createBase(GLFWwindow *window);
+        std::expected<void, LSIM::Error> initializeRenderer(GLFWwindow* window, Camera& camera);
         std::expected<std::pair<VkCommandBuffer, uint32_t>, LSIM::Error> beginFrame();
         void endFrame(uint32_t imageIndex);
-
-        std::expected<void, LSIM::Error> render();
 
         void destroy();
 

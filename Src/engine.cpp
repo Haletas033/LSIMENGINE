@@ -39,7 +39,7 @@ std::expected<void, LSIM::Error> Engine::initializeConfig() {
 	s_config = config;
 
 	Logger::InitEngineLogger();
-
+ 
 	return {};
 }
 
@@ -53,7 +53,7 @@ std::expected<void, LSIM::Error> Engine::loadShaders() {
 		context.swapchain.getExtent(),
 		context.gbufferRenderPass.get(),
 		PBRShaderStages,
-		{context.gbufferDescriptorSet.getLayout(), ResourceManager::getBindlessLayout()},
+		{camera.getDescriptorSet().getLayout(), ResourceManager::getBindlessLayout()},
 		PipelineConfig{}
 	);
 	if (!PBRSdr) return std::unexpected(PBRSdr.error());
@@ -135,9 +135,21 @@ std::expected<void, LSIM::Error> Engine::start() {
 	LSIM_CHECK(initializeConfig());
 	LSIM_CHECK(Window::initializeWindow(window));
 
-	auto ctx = Context::create(window);
+	auto ctx = Context::createBase(window);
 	if (!ctx) return std::unexpected(ctx.error());
 	context = std::move(*ctx);
+
+	const Defaults defaults = EngineContext::getDefaults();
+	auto cameraRes = Camera::create(
+		context.device,
+		static_cast<int>(defaults.defaultWindowWidth),
+		static_cast<int>(defaults.defaultWindowHeight),
+		glm::vec3(0.0f, 0.0f, 2.0f)
+	);
+	if (!cameraRes) return std::unexpected(cameraRes.error());
+	camera = std::move(*cameraRes);
+
+	LSIM_CHECK(context.initializeRenderer(window, camera));
 
 	LSIM_CHECK(loadResources());
 	LSIM_CHECK(Inputs::initializeInput(context.device, context.command, inputs, window, editorInputs, scene, sharedState, camera));
@@ -179,9 +191,10 @@ std::expected<void, LSIM::Error> Engine::update() {
 
 Engine::~Engine() {
 	engineLogger("stdInfo", "Exiting L-SIMENGINE");
+	vkDeviceWaitIdle(context.device.getLogicalDevice());
 
 	Gui::DeleteNodeRecursively(Gui::root);
-	Gui::CleanUp();
+	Gui::CleanUp(context);
 
 	Registry::getDefaultRegistry() = Registry{};
 	MeshPool::getDefaultMeshPool() = MeshPool{};
@@ -189,6 +202,7 @@ Engine::~Engine() {
 
 	SystemManager::getDefaultSystemManager().clear();
 
+	camera = {};
 	glfwDestroyWindow(window);
 	glfwTerminate();
 

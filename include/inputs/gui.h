@@ -34,9 +34,9 @@ public:
 
     static void Begin();
 
-    static void End(Context& context);
+    static void End(const Context& context);
 
-    static void CleanUp();
+    static void CleanUp(const Context& context);
 
     static std::expected<void, LSIM::Error> AddTexture(const std::string& slotName, std::string& fileName,
                                                        Registry& registry, const std::set<EntityHandle>& currentMeshes,

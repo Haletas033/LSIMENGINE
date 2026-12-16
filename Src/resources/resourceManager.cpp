@@ -199,12 +199,40 @@ Pipeline* ResourceManager::getPipeline(const std::string& name) {
 }
 
 void ResourceManager::clear() {
+        if (device == nullptr ||
+            device->getLogicalDevice() == VK_NULL_HANDLE) {
+                return;
+            }
+
+        VkDevice logicalDevice = device->getLogicalDevice();
+
+        // Destroy resources that may depend on the device.
+        pipelines.clear();
         textures.clear();
 
-        for (const auto& shader : shaderModules | std::views::values) {
-                vkDestroyShaderModule(device->getLogicalDevice(), shader, nullptr);
+        for (const auto& shader : std::views::values(shaderModules)) {
+                if (shader != VK_NULL_HANDLE) {
+                        vkDestroyShaderModule(logicalDevice, shader, nullptr);
+                }
         }
         shaderModules.clear();
 
-        pipelines.clear();
+        // Destroying the pool also frees all descriptor sets allocated
+        // from that pool, including bindlessSet.
+        if (bindlessPool != VK_NULL_HANDLE) {
+                vkDestroyDescriptorPool(logicalDevice, bindlessPool, nullptr);
+                bindlessPool = VK_NULL_HANDLE;
+                bindlessSet = VK_NULL_HANDLE;
+        }
+
+        if (bindlessSetLayout != VK_NULL_HANDLE) {
+                vkDestroyDescriptorSetLayout(
+                    logicalDevice,
+                    bindlessSetLayout,
+                    nullptr
+                );
+                bindlessSetLayout = VK_NULL_HANDLE;
+        }
+
+        nextTextureIndex = 1;
 }

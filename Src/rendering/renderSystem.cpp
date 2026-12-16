@@ -66,6 +66,8 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
         if (!frameData) return;
         auto [buffer, frameIndex] = *frameData;
 
+        camera.update(context.currentFrame);
+
         const VkRect2D rect = {.offset = {0, 0}, .extent = context.swapchain.getExtent()};
 
         std::array<VkClearValue, 4> clearValues{};
@@ -115,7 +117,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 context.gbufferPipeline.getPipelineLayout(),
                 0,
                 1,
-                &context.gbufferDescriptorSet.getSets()[context.currentFrame % 2],
+                &camera.getDescriptorSet().getSets()[context.currentFrame % 2],
                 0,
                 nullptr
         );

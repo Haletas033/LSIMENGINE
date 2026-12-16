@@ -160,14 +160,14 @@ void Attachment::destroy() {
                 view = VK_NULL_HANDLE;
         }
 
-        if (memory != VK_NULL_HANDLE) {
-                vkFreeMemory(device, memory, nullptr);
-                memory = VK_NULL_HANDLE;
-        }
-
         if (image != VK_NULL_HANDLE) {
                 vkDestroyImage(device, image, nullptr);
                 image = VK_NULL_HANDLE;
+        }
+
+        if (memory != VK_NULL_HANDLE) {
+                vkFreeMemory(device, memory, nullptr);
+                memory = VK_NULL_HANDLE;
         }
 
         device = VK_NULL_HANDLE;
