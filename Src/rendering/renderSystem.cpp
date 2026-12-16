@@ -26,18 +26,11 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                         material
                 };
 
-                // auto &[instances] = batches[key];
-                //
-                // InstanceGPUData instance{};
-                // instance.model = transform->getModelMatrix();
-                // instance.normalMatrix =
-                //                 glm::transpose(
-                //                         glm::inverse(
-                //                                 glm::mat3(instance.model)
-                //                         )
-                //                 );
-                //
-                // instances.push_back(instance);
+                auto &[instances] = batches[key];
+
+                InstanceGPUData instance{};
+                instance.model = transform->getModelMatrix();
+                instances.push_back(instance);
         }
 
         std::vector<LightGPUData> lightDatas;
@@ -158,60 +151,53 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 &scissor
         );
 
-        const VkBuffer vertexBuffers[] = { context.vertexBuffer.getBuffer() };
-
-        constexpr VkDeviceSize offsets[] = {0};
-
-        vkCmdBindVertexBuffers(
-                context.command.getBuffers()[context.currentFrame],
-                0,
-                1,
-                vertexBuffers,
-                offsets
-        );
-
-        vkCmdBindIndexBuffer(
-                context.command.getBuffers()[context.currentFrame],
-                context.indexBuffer.getBuffer(),
-                0,
-                VK_INDEX_TYPE_UINT32
-        );
-
-        static float rotationAngle = 0.0f;
-
-        rotationAngle += glm::radians(90.0f) * deltaTime;
-
-        glm::mat4 identity(1.0f);
-        identity = glm::rotate(identity, rotationAngle, glm::vec3(1, 1, 1));
-
         std::vector<uint8_t> zeroPushConstants(context.gbufferPipeline.getPushConstantSize(), 0);
-        std::memcpy(zeroPushConstants.data(), glm::value_ptr(identity), 64);
-        vkCmdPushConstants(
-                buffer,
-                context.gbufferPipeline.getPipelineLayout(),
-                VK_SHADER_STAGE_ALL,
-                0,
-                zeroPushConstants.size(),
-                zeroPushConstants.data()
-        );
+        for (auto &[key, batch]: batches) {
+                GPUMeshBuffer* mesh = meshPool.get(key.mesh);
+                if (mesh == nullptr) continue;
 
-        vkCmdDrawIndexed(
-                context.command.getBuffers()[context.currentFrame],
-                context.indexCount,
-                1,
-                0,
-                0,
-                0
-        );
+                constexpr VkDeviceSize offsets[] = {0};
+
+                VkBuffer vertexBuffer = mesh->vertexBuffer.getBuffer();
+                vkCmdBindVertexBuffers(
+                        context.command.getBuffers()[context.currentFrame],
+                        0,
+                        1,
+                        &vertexBuffer,
+                        offsets
+                );
+
+                vkCmdBindIndexBuffer(
+                        context.command.getBuffers()[context.currentFrame],
+                        mesh->indexBuffer.getBuffer(),
+                        0,
+                        VK_INDEX_TYPE_UINT32
+                );
+
+                for (auto [model, normalMatrix] : batch.instances) {
+
+                        std::memcpy(zeroPushConstants.data(), glm::value_ptr(model), 64);
+                        vkCmdPushConstants(
+                                buffer,
+                                context.gbufferPipeline.getPipelineLayout(),
+                                VK_SHADER_STAGE_ALL,
+                                0,
+                                zeroPushConstants.size(),
+                                zeroPushConstants.data()
+                        );
+
+                        vkCmdDrawIndexed(
+                                context.command.getBuffers()[context.currentFrame],
+                                mesh->indexCount,
+                                1,
+                                0,
+                                0,
+                                0
+                        );
+                }
+        }
 
         vkCmdEndRenderPass(context.command.getBuffers()[context.currentFrame]);
-
-        for (auto &[key, batch]: batches) {
-                Material *material = key.material;
-                GPUMeshBuffer *mesh = meshPool.get(key.mesh);
-
-                const Pipeline *shader = ResourceManager::getPipeline(material->getPipeline());
-        }
 
         constexpr VkClearValue lightingClearValue{
                 .color = {{0.0f, 0.0f, 0.0f, 1.0f}}

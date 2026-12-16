@@ -5,15 +5,13 @@
 #include <vector>
 
 #define GLFW_INCLUDE_VULKAN
-#include <chrono>
+
 #include <GLFW/glfw3.h>
 
-#include "geometry/primitive.h"
 #include "resources/resourceManager.h"
 #include "scene/camera.h"
 #include "vk/attachment.h"
 #include "vk/device.h"
-#include "vk/ubo.h"
 #include "vk/vk.h"
 
 Context::Context(Context&& other) noexcept
@@ -34,12 +32,7 @@ Context::Context(Context&& other) noexcept
           lightingDescriptorSet(std::move(other.lightingDescriptorSet)),
 
           command(std::move(other.command)),
-          vertexBuffer(std::move(other.vertexBuffer)),
-          indexBuffer(std::move(other.indexBuffer)),
-          ubo(other.ubo),
-          uniformBuffers(std::move(other.uniformBuffers)),
           sampler(other.sampler),
-          indexCount(other.indexCount),
           currentFrame(other.currentFrame),
           imagesInFlight(std::move(other.imagesInFlight))
 {
@@ -50,7 +43,6 @@ Context::Context(Context&& other) noexcept
         other.debugMessenger = VK_NULL_HANDLE;
         other.surface = VK_NULL_HANDLE;
         other.sampler = VK_NULL_HANDLE;
-        other.indexCount = {};
         other.currentFrame = {};
 }
 
@@ -81,14 +73,8 @@ Context& Context::operator=(Context&& other) noexcept {
         lightingDescriptorSet = std::move(other.lightingDescriptorSet);
 
         command = std::move(other.command);
-        vertexBuffer = std::move(other.vertexBuffer);
-        indexBuffer = std::move(other.indexBuffer);
-
-        ubo = other.ubo;
-        uniformBuffers = std::move(other.uniformBuffers);
         sampler = other.sampler;
 
-        indexCount = other.indexCount;
         currentFrame = other.currentFrame;
         imagesInFlight = std::move(other.imagesInFlight);
 
@@ -96,7 +82,6 @@ Context& Context::operator=(Context&& other) noexcept {
         other.debugMessenger = VK_NULL_HANDLE;
         other.surface = VK_NULL_HANDLE;
         other.sampler = VK_NULL_HANDLE;
-        other.indexCount = {};
         other.currentFrame = {};
 
         return *this;
@@ -292,7 +277,7 @@ std::expected<Context, LSIM::Error> Context::createBase(GLFWwindow* window) {
                 context.device = std::move(*device);
 
         ResourceManager::setDevice(&context.device);
-        ResourceManager::init();
+        LSIM_CHECK(ResourceManager::init());
 
         return context;
 }
@@ -555,12 +540,12 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
         VkDescriptorBufferInfo cameraBufferInfo0{
                 .buffer = camera.perFrameUBOs[0].getBuffer(),
                 .offset = 0,
-                .range = sizeof(UBO)
+                .range = sizeof(CameraUBO)
         };
         VkDescriptorBufferInfo cameraBufferInfo1{
                 .buffer = camera.perFrameUBOs[1].getBuffer(),
                 .offset = 0,
-                .range = sizeof(UBO)
+                .range = sizeof(CameraUBO)
         };
 
         DescriptorSet::WriteDescriptor cameraWrite0{
@@ -645,31 +630,6 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
         command = std::move(*commandRes);
 
         ResourceManager::setCommand(&command);
-
-        auto [vertices, indices] = Primitive::GenerateTorus();
-        indexCount = indices.size();
-
-        auto vertexBufferRes = Buffer::createFromData(
-                device,
-                command,
-                vertices.data(),
-                vertices.size() * sizeof(Vertex),
-                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-        );
-        if (!vertexBufferRes)
-                return std::unexpected(vertexBufferRes.error());
-        vertexBuffer = std::move(*vertexBufferRes);
-
-        auto indexBufferRes = Buffer::createFromData(
-                device,
-                command,
-                indices.data(),
-                indices.size() * sizeof(uint32_t),
-                VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-        );
-        if (!indexBufferRes)
-                return std::unexpected(indexBufferRes.error());
-        indexBuffer = std::move(*indexBufferRes);
 
         return {};
 }
@@ -781,15 +741,10 @@ void Context::destroy() {
 
         imagesInFlight.clear();
 
-        vertexBuffer = {};
-        indexBuffer = {};
-
         if (sampler != VK_NULL_HANDLE) {
                 vkDestroySampler(device.getLogicalDevice(), sampler, nullptr);
                 sampler = VK_NULL_HANDLE;
         }
-
-        uniformBuffers = {};
 
         command = {};
 
@@ -819,7 +774,6 @@ void Context::destroy() {
                 instance = VK_NULL_HANDLE;
         }
 
-        indexCount = {};
         currentFrame = {};
 }
 
