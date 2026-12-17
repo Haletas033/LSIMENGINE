@@ -57,7 +57,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
 
         auto frameData = context.beginFrame();
         if (!frameData) return;
-        auto [buffer, frameIndex] = *frameData;
+        auto [buffer, imageIndex] = *frameData;
 
         camera.update(context.currentFrame);
 
@@ -86,7 +86,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
         const VkRenderPassBeginInfo gbufferRenderPassBeginInfo{
                 .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
                 .renderPass = context.gbufferRenderPass.get(),
-                .framebuffer = context.gbufferFramebuffers[frameIndex].getFramebuffer(),
+                .framebuffer = context.gbufferFramebuffers[context.currentFrame].getFramebuffer(),
                 .renderArea = rect,
                 .clearValueCount = clearValues.size(),
                 .pClearValues = clearValues.data()
@@ -206,7 +206,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
         const VkRenderPassBeginInfo lightingRenderPassBeginInfo{
                 .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
                 .renderPass = context.lightingRenderPass.get(),
-                .framebuffer = context.lightingFramebuffers[frameIndex].getFramebuffer(),
+                .framebuffer = context.lightingFramebuffers[imageIndex].getFramebuffer(),
                 .renderArea = rect,
                 .clearValueCount = 1,
                 .pClearValues = &lightingClearValue
@@ -247,5 +247,5 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
 
         vkCmdEndRenderPass(context.command.getBuffers()[context.currentFrame]);
 
-        context.endFrame(frameIndex);
+        context.endFrame(imageIndex);
 }

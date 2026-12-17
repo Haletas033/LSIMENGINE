@@ -98,7 +98,7 @@ std::expected<void, LSIM::Error> Camera::update(const uint32_t frameIndex) {
 }
 
 void Camera::scroll_callback(GLFWwindow* window, double xOffset, double yOffset) {
-        Defaults defaults = EngineContext::getDefaults();
+        Defaults& defaults = EngineContext::getDefaults();
         if (yOffset > 0) {
                 defaults.speedMultiplier += 1.0f;
         }

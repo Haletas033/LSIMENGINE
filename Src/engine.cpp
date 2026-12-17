@@ -182,8 +182,6 @@ std::expected<void, LSIM::Error> Engine::update() {
 		#ifdef GAME
 		for (auto script : Script::GetAllScripts()) script->Update(deltaTime);
 		#endif
-
-		glfwSwapBuffers(window);
 	}
 
 	return {};

@@ -391,7 +391,7 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
         RenderPass::AttachmentDescriptor depthDescriptor {
                 .format = attachments[3].getFormat(),
                 .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-                .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
                 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
                 .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
                 .isDepth = true
