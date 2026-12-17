@@ -25,8 +25,6 @@ set(VK_SOURCES
     include/vk/buffer.h
     Src/vk/buffer.cpp
 
-    include/vk/ubo.h
-
     include/vk/descriptorSet.h
     Src/vk/descriptorSet.cpp
 
