@@ -112,7 +112,6 @@ ninja
 │       ├── framebuffer.cpp
 │       ├── pipeline.cpp
 │       ├── renderPass.cpp
-│       ├── ssbo.cpp
 │       └── swapchain.cpp
 ├── Website
 │   ├── LSIMdocs
@@ -241,9 +240,7 @@ ninja
 │       ├── framebuffer.h
 │       ├── pipeline.h
 │       ├── renderPass.h
-│       ├── ssbo.h
 │       ├── swapchain.h
-│       ├── ubo.h
 │       └── vk.h
 ├── shaders
 │   ├── gbuffer.frag
@@ -260,7 +257,7 @@ ninja
 ├── tree.txt
 └── website.dsp
 
-35 directories, 172 files
+35 directories, 169 files
 ```
 <!-- TREE_END -->
 ## Contributing
