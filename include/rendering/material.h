@@ -13,21 +13,13 @@
 
 using MaterialProperty = std::variant<uint32_t, int, float, glm::vec3, glm::vec4, glm::mat3, glm::mat4>;
 
-enum class PropertyType {
-        INT,
-        FLOAT,
-        VEC3,
-        VEC4,
-        MAT3,
-        MAT4
-};
-
 class Material {
 private:
         std::unordered_map<std::string, MaterialProperty> properties;
         std::string pipeline;
 
 public:
+        void loadProperties();
         void addPipeline(const std::string& name);
         void addPipeline(const std::string& name, Pipeline&& pipelineTouse);
         void setPipeline(const std::string& name, Pipeline&& pipelineToUse);
@@ -36,7 +28,7 @@ public:
 
         template <typename T>
         std::expected<void, LSIM::Error> setProperty(const std::string& name, T object) {
-                if (!ResourceManager::getPipeline(pipeline)->getPushConstantOffsets().contains(name)) {
+                if (!ResourceManager::getPipeline(pipeline)->getPushConstantProperties().contains(name)) {
                         return std::unexpected(
                                 LSIM::Error{
                                         LSIM::ErrorCode::LSIM_NO_PUSH_CONSTANT,

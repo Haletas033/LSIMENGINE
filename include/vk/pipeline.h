@@ -9,6 +9,20 @@
 #include "geometry/meshData.h"
 #include "LSIMtypes.h"
 
+enum class PropertyType {
+        INT,
+        FLOAT,
+        VEC3,
+        VEC4,
+        MAT3,
+        MAT4
+    };
+
+struct PushConstantProperty {
+        size_t offset;
+        PropertyType type;
+};
+
 enum class BlendFactor {
         OPAQUE,
         TRANSPARENT,
@@ -41,7 +55,7 @@ private:
         VkPipeline pipeline{VK_NULL_HANDLE};
         VkPipelineLayout pipelineLayout{VK_NULL_HANDLE};
 
-        std::unordered_map<std::string, size_t> pushConstantOffsets{};
+        std::unordered_map<std::string, PushConstantProperty> pushConstantProperties{};
         uint32_t pushConstantSize = 0;
 
 public:
@@ -63,8 +77,8 @@ public:
 
         [[nodiscard]] VkPipeline getPipeline() const { return pipeline; }
         [[nodiscard]] VkPipelineLayout getPipelineLayout() const { return pipelineLayout; }
-        [[nodiscard]] std::unordered_map<std::string, size_t> getPushConstantOffsets() const {
-                return pushConstantOffsets;
+        [[nodiscard]] std::unordered_map<std::string, PushConstantProperty> getPushConstantProperties() const {
+                return pushConstantProperties;
         }
         [[nodiscard]] uint32_t getPushConstantSize() const { return pushConstantSize; }
 

@@ -9,13 +9,13 @@ Pipeline::Pipeline(Pipeline&& other) noexcept
         : device(other.device),
           pipeline(other.pipeline),
           pipelineLayout(other.pipelineLayout),
-          pushConstantOffsets(other.getPushConstantOffsets()),
+          pushConstantProperties(other.getPushConstantProperties()),
           pushConstantSize(other.pushConstantSize)
 {
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
-        other.pushConstantOffsets.clear();
+        other.pushConstantProperties.clear();
         other.pushConstantSize = 0;
 }
 
@@ -28,16 +28,49 @@ Pipeline& Pipeline::operator=(Pipeline&& other) noexcept {
         device = other.device;
         pipeline = other.pipeline;
         pipelineLayout = other.pipelineLayout;
-        pushConstantOffsets = other.getPushConstantOffsets();
+        pushConstantProperties = other.getPushConstantProperties();
         pushConstantSize = other.pushConstantSize;
 
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
-        other.pushConstantOffsets.clear();
+        other.pushConstantProperties.clear();
         other.pushConstantSize = 0;
 
         return *this;
+}
+
+static std::expected<PropertyType, LSIM::Error> getPropertyType(const spirv_cross::SPIRType& type) {
+        using namespace spirv_cross;
+
+        switch (type.basetype) {
+        case SPIRType::Int:
+        case SPIRType::UInt:
+                return PropertyType::INT;
+
+        case SPIRType::Float:
+                if (type.columns == 3)
+                        return PropertyType::MAT3;
+
+                if (type.columns == 4)
+                        return PropertyType::MAT4;
+
+                if (type.vecsize == 3)
+                        return PropertyType::VEC3;
+
+                if (type.vecsize == 4)
+                        return PropertyType::VEC4;
+
+                return PropertyType::FLOAT;
+
+        default:
+                return std::unexpected(
+                        LSIM::Error{
+                                LSIM::ErrorCode::VK_UNSUPPORTED_PUSH_CONSTANT_TYPE,
+                                LSIM::FatalityLevel::FATAL
+                        }
+                );
+        }
 }
 
 std::expected<Pipeline, LSIM::Error> Pipeline::create(
@@ -82,11 +115,14 @@ std::expected<Pipeline, LSIM::Error> Pipeline::create(
                                 size_t offset = compiler.type_struct_member_offset(type, i);
                                 size_t size = compiler.get_declared_struct_member_size(type, i);
 
-                                pipeline.pushConstantOffsets[name] = offset;
+                                const auto& memberType = compiler.get_type(type.member_types[i]);
+                                const auto propertyType = getPropertyType(memberType);
+                                if (!propertyType) return std::unexpected(propertyType.error());
+
+                                pipeline.pushConstantProperties[name] = {offset, *propertyType};
                                 pipeline.pushConstantSize = std::max(pipeline.pushConstantSize, static_cast<uint32_t>(offset + size));
                         }
                 }
-
 
                 VkPipelineShaderStageCreateInfo pipelineShaderStageCreateInfo{
                         .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,

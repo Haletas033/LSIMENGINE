@@ -5,7 +5,6 @@
 #include "ECS/systemManager.h"
 #include "editor/editorGUI.h"
 #include "geometry/transformSystem.h"
-#include "gl/gl.h"
 #include "platform/window.h"
 #include "rendering/light.h"
 #include "rendering/renderSystem.h"

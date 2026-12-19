@@ -63,7 +63,7 @@ std::expected<EntityHandle, LSIM::Error> Mesh::create(
                         registry.getComponent<Name>(*mesh)->value = "Terrain";
                         Material *mat = registry.getComponent<Material>(*mesh);
 
-                        auto texId = ResourceManager::getTexture("skybox");
+                        auto texId = ResourceManager::getTexture(std::to_string(uID));
 
                         if (!texId) return std::unexpected(texId.error());
 
@@ -73,7 +73,7 @@ std::expected<EntityHandle, LSIM::Error> Mesh::create(
                         );
                         if (!tex) return std::unexpected(tex.error());
 
-                        LSIM_CHECK(mat->setProperty("useTexture", 1));
+                        LSIM_CHECK(mat->setProperty("useAlbedo", 1));
                         return mesh;
                 }
                 case Primitive::MODEL: {

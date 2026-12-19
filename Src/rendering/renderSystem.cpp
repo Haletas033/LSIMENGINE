@@ -151,8 +151,9 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 &scissor
         );
 
-        std::vector<uint8_t> zeroPushConstants(context.gbufferPipeline.getPushConstantSize(), 0);
         for (auto &[key, batch]: batches) {
+                Material* mat = key.material;
+                auto* pipeline = ResourceManager::getPipeline(mat->getPipeline());
                 GPUMeshBuffer* mesh = meshPool.get(key.mesh);
                 if (mesh == nullptr) continue;
 
@@ -175,15 +176,29 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 );
 
                 for (auto [model, normalMatrix] : batch.instances) {
+                        mat->setProperty("model", model);
 
-                        std::memcpy(zeroPushConstants.data(), glm::value_ptr(model), 64);
+                        std::vector<std::byte> pushConstants(pipeline->getPushConstantSize());
+                        for (const auto& [name, property] : pipeline->getPushConstantProperties()) {
+                                std::visit([&]<typename Val>(const Val& v) {
+                                        using T = std::decay_t<Val>;
+
+                                        if constexpr (std::is_same_v<T, glm::mat3>) {
+                                                for (uint32_t i{}; i < 3; ++i)
+                                                        std::memcpy(pushConstants.data() + property.offset + i * 16, glm::value_ptr(v[i]), sizeof(glm::vec3));
+                                        } else {
+                                                std::memcpy(pushConstants.data() + property.offset, &v, sizeof(T));
+                                        }
+                                }, mat->getProperties().at(name));
+                        }
+
                         vkCmdPushConstants(
                                 buffer,
                                 context.gbufferPipeline.getPipelineLayout(),
                                 VK_SHADER_STAGE_ALL,
                                 0,
-                                zeroPushConstants.size(),
-                                zeroPushConstants.data()
+                                pipeline->getPushConstantSize(),
+                                pushConstants.data()
                         );
 
                         vkCmdDrawIndexed(

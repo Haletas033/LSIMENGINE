@@ -2,6 +2,38 @@
 
 #include "utils/logging/log.h"
 
+void Material::loadProperties() {
+        for (const auto& [propertyName, info] :
+        ResourceManager::getPipeline(pipeline)->getPushConstantProperties()
+) {
+                switch (info.type) {
+                case PropertyType::INT:
+                        properties[propertyName] = int{};
+                        break;
+
+                case PropertyType::FLOAT:
+                        properties[propertyName] = float{};
+                        break;
+
+                case PropertyType::VEC3:
+                        properties[propertyName] = glm::vec3(0.0f);
+                        break;
+
+                case PropertyType::VEC4:
+                        properties[propertyName] = glm::vec4(0.0f);
+                        break;
+
+                case PropertyType::MAT3:
+                        properties[propertyName] = glm::mat3(1.0f);
+                        break;
+
+                case PropertyType::MAT4:
+                        properties[propertyName] = glm::mat4(1.0f);
+                        break;
+                }
+}
+}
+
 void Material::addPipeline(const std::string& name) {
         if (!pipeline.empty()) {
                 engineLogger("stdError", "Material already has pipeline");
@@ -14,13 +46,10 @@ void Material::addPipeline(const std::string& name) {
         }
         else {
                 engineLogger("stdError", "No pipeline named: \"" + name + "\" exists.");
+                return;
         }
 
-        for (const auto& property : ResourceManager::getPipeline(pipeline)->getPushConstantOffsets() |
-                std::views::keys
-        ) {
-                properties[property] = {};
-        }
+        loadProperties();
 }
 
 void Material::setPipeline(const std::string& name, Pipeline&& pipelineToUse) {
@@ -32,11 +61,7 @@ void Material::setPipeline(const std::string& name, Pipeline&& pipelineToUse) {
 
         pipeline = name;
 
-        for (const auto& property : ResourceManager::getPipeline(pipeline)->getPushConstantOffsets() |
-                std::views::keys
-        ) {
-                properties[property] = {};
-        }
+        loadProperties();
 }
 
 void Material::addPipeline(const std::string& name, Pipeline&& pipelineTouse) {

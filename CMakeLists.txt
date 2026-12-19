@@ -132,6 +132,7 @@ target_include_directories(LSIM PRIVATE
         ${fastnoiselite_SOURCE_DIR}/Cpp
 )
 
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/resources")
 file(COPY ${CMAKE_SOURCE_DIR}/skybox DESTINATION ${CMAKE_BINARY_DIR})
 file(COPY ${CMAKE_SOURCE_DIR}/config DESTINATION ${CMAKE_BINARY_DIR})
 target_link_libraries(LSIM PRIVATE Vulkan::Vulkan glfw glm::glm nlohmann_json::nlohmann_json spirv-cross-core)
