@@ -299,67 +299,68 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
 
         const auto extent = swapchain.getExtent();
 
-        // Albedo
-        auto albedoAttachment = Attachment::create(
-                device,
-                VK_FORMAT_R8G8B8A8_UNORM,
-                extent,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT
-        );
-
-        if (!albedoAttachment)
-                return std::unexpected(albedoAttachment.error());
-
-        attachments.push_back(std::move(*albedoAttachment));
-
-        // Normal
-        auto normalAttachment = Attachment::create(
-                device,
-                VK_FORMAT_R16G16B16A16_SFLOAT,
-                extent,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT
-        );
-
-        if (!normalAttachment)
-                return std::unexpected(normalAttachment.error());
-
-        attachments.push_back(std::move(*normalAttachment));
-
-        // Emissive
-        auto emissiveAttachment = Attachment::create(
-                device,
-                VK_FORMAT_R8G8B8A8_UNORM,
-                extent,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT
-        );
-
-        if (!emissiveAttachment)
-                return std::unexpected(emissiveAttachment.error());
-
-        attachments.push_back(std::move(*emissiveAttachment));
-
-        // Depth
         auto depthFormat =
-                Attachment::getOptimalDepthBufferFormat(device.getDevice());
+        Attachment::getOptimalDepthBufferFormat(device.getDevice());
 
-        if (!depthFormat)
-                return std::unexpected(depthFormat.error());
+        if (!depthFormat) return std::unexpected(depthFormat.error());
 
-        auto depthAttachment = Attachment::create(
-                device,
-                *depthFormat,
-                extent,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_DEPTH_BIT
-        );
+        for (uint32_t frame = 0; frame < 2; ++frame) {
+                // Albedo
+                auto albedoAttachment = Attachment::create(
+                        device,
+                        VK_FORMAT_R8G8B8A8_UNORM,
+                        extent,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                        VK_IMAGE_ASPECT_COLOR_BIT
+                );
 
-        if (!depthAttachment)
-                return std::unexpected(depthAttachment.error());
+                if (!albedoAttachment)
+                        return std::unexpected(albedoAttachment.error());
 
-        attachments.push_back(std::move(*depthAttachment));
+                attachments.push_back(std::move(*albedoAttachment));
+
+                // Normal
+                auto normalAttachment = Attachment::create(
+                        device,
+                        VK_FORMAT_R16G16B16A16_SFLOAT,
+                        extent,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                        VK_IMAGE_ASPECT_COLOR_BIT
+                );
+
+                if (!normalAttachment)
+                        return std::unexpected(normalAttachment.error());
+
+                attachments.push_back(std::move(*normalAttachment));
+
+                // Emissive
+                auto emissiveAttachment = Attachment::create(
+                        device,
+                        VK_FORMAT_R8G8B8A8_UNORM,
+                        extent,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                        VK_IMAGE_ASPECT_COLOR_BIT
+                );
+
+                if (!emissiveAttachment)
+                        return std::unexpected(emissiveAttachment.error());
+
+                attachments.push_back(std::move(*emissiveAttachment));
+
+                // Depth
+                auto depthAttachment = Attachment::create(
+                        device,
+                        *depthFormat,
+                        extent,
+                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                        VK_IMAGE_ASPECT_DEPTH_BIT
+                );
+
+                if (!depthAttachment)
+                        return std::unexpected(depthAttachment.error());
+
+                attachments.push_back(std::move(*depthAttachment));
+        }
 
         RenderPass::AttachmentDescriptor colorDescriptor {
                 .format = VK_FORMAT_R8G8B8A8_UNORM,
@@ -399,24 +400,49 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
 
         std::array descriptors{colorDescriptor, normalDescriptor, emissiveDescriptor, depthDescriptor};
 
+        std::array<VkSubpassDependency, 2> gbufferDependencies{};
+        constexpr VkSubpassDependency colorDependency {
+                .srcSubpass = VK_SUBPASS_EXTERNAL,
+                .dstSubpass = 0,
+                .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .srcAccessMask = 0,
+                .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                .dependencyFlags = 0
+        };
+        gbufferDependencies[0] = colorDependency;
+
+        constexpr VkSubpassDependency depthDependency {
+                .srcSubpass = VK_SUBPASS_EXTERNAL,
+                .dstSubpass = 0,
+                .srcStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                .srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                .dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+                .dependencyFlags = 0
+        };
+        gbufferDependencies[1] = depthDependency;
+
         auto renderPass = RenderPass::create(
                 device.getLogicalDevice(),
-                descriptors
+                descriptors, gbufferDependencies
         );
+
         if (!renderPass)
                 return std::unexpected(renderPass.error());
         gbufferRenderPass = std::move(*renderPass);
 
-        gbufferFramebuffers.reserve(swapchain.getImagesViews().size());
-        for ([[maybe_unused]] const auto imageView : swapchain.getImagesViews()) {
+        gbufferFramebuffers.reserve(2);
+        for (uint32_t frame = 0; frame < 2; ++frame) {
+                const uint32_t base = frame * 4;
                 auto framebuffer = Framebuffer::create(
                         device.getLogicalDevice(),
                         gbufferRenderPass,
                         {
-                                attachments[0].getView(),
-                                attachments[1].getView(),
-                                attachments[2].getView(),
-                                attachments[3].getView()
+                                attachments[base + 0].getView(),
+                                attachments[base + 1].getView(),
+                                attachments[base + 2].getView(),
+                                attachments[base + 3].getView()
                         },
                         swapchain.getExtent()
                 );
@@ -485,7 +511,23 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
 
         std::array lightingDescriptors = {presentDescriptor};
 
-        auto lightingRenderPassRes = RenderPass::create(device.getLogicalDevice(), lightingDescriptors);
+        std::array lightingDependencies{
+                VkSubpassDependency{
+                        .srcSubpass = VK_SUBPASS_EXTERNAL,
+                        .dstSubpass = 0,
+                        .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        .srcAccessMask = 0,
+                        .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                        .dependencyFlags = 0
+                }
+        };
+
+        auto lightingRenderPassRes = RenderPass::create(
+                device.getLogicalDevice(),
+                lightingDescriptors,
+                lightingDependencies
+        );
 
         if (!lightingRenderPassRes)
                 return std::unexpected(lightingRenderPassRes.error());
@@ -513,29 +555,27 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
                 DescriptorSet::BindingDescriptor{4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT}
         };
 
-        VkDescriptorImageInfo albedoInfo{
-                .sampler = sampler,
-                .imageView = attachments[0].getView(),
-                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        auto makeInfo = [&](const uint32_t index, const VkImageLayout layout) {
+                return VkDescriptorImageInfo{
+                        .sampler = sampler,
+                        .imageView = attachments[index].getView(),
+                        .imageLayout = layout
+                };
         };
 
-        VkDescriptorImageInfo normalInfo{
-                .sampler = sampler,
-                .imageView = attachments[1].getView(),
-                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        };
+        constexpr uint32_t frameOffset = 4;
+        auto albedoInfo0 = makeInfo(0, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        auto albedoInfo1 = makeInfo(frameOffset + 0, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-        VkDescriptorImageInfo emissiveInfo{
-                .sampler = sampler,
-                .imageView = attachments[2].getView(),
-                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        };
+        auto normalInfo0 = makeInfo(1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        auto normalInfo1 = makeInfo(frameOffset + 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-        VkDescriptorImageInfo depthInfo{
-                .sampler = sampler,
-                .imageView = attachments[3].getView(),
-                .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-        };
+        auto emissiveInfo0 = makeInfo(2, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        auto emissiveInfo1 = makeInfo(frameOffset + 2, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        auto depthInfo0 = makeInfo(3, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+        auto depthInfo1 = makeInfo(frameOffset + 3, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+
 
         VkDescriptorBufferInfo cameraBufferInfo0{
                 .buffer = camera.perFrameUBOs[0].getBuffer(),
@@ -558,29 +598,22 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
                 .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
                 .info = cameraBufferInfo1
         };
-        DescriptorSet::WriteDescriptor albedoWrite{
-                .binding = 1,
-                .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .info = albedoInfo
-        };
-        DescriptorSet::WriteDescriptor normalWrite{
-                .binding = 2,
-                .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .info = normalInfo
-        };
-        DescriptorSet::WriteDescriptor emissiveWrite{
-                .binding = 3,
-                .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .info = emissiveInfo
-        };
-        DescriptorSet::WriteDescriptor depthWrite{
-                .binding = 4,
-                .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .info = depthInfo
-        };
 
-        std::array lightingFrame0Writes{cameraWrite0, albedoWrite, normalWrite, emissiveWrite, depthWrite};
-        std::array lightingFrame1Writes{cameraWrite1, albedoWrite, normalWrite, emissiveWrite, depthWrite};
+        DescriptorSet::WriteDescriptor albedoWrite0{ .binding = 1, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = albedoInfo0 };
+        DescriptorSet::WriteDescriptor albedoWrite1{ .binding = 1, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = albedoInfo1 };
+
+        DescriptorSet::WriteDescriptor normalWrite0{ .binding = 2, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = normalInfo0 };
+        DescriptorSet::WriteDescriptor normalWrite1{ .binding = 2, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = normalInfo1 };
+
+        DescriptorSet::WriteDescriptor emissiveWrite0{ .binding = 3, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = emissiveInfo0 };
+        DescriptorSet::WriteDescriptor emissiveWrite1{ .binding = 3, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = emissiveInfo1 };
+
+        DescriptorSet::WriteDescriptor depthWrite0{ .binding = 4, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = depthInfo0 };
+        DescriptorSet::WriteDescriptor depthWrite1{ .binding = 4, .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .info = depthInfo1 };
+
+
+        std::array lightingFrame0Writes{cameraWrite0, albedoWrite0, normalWrite0, emissiveWrite0, depthWrite0};
+        std::array lightingFrame1Writes{cameraWrite1, albedoWrite1, normalWrite1, emissiveWrite1, depthWrite1};
 
         auto lightingDescriptorSetRes = DescriptorSet::create(
                 device.getLogicalDevice(),

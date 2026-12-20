@@ -28,7 +28,11 @@ RenderPass& RenderPass::operator=(RenderPass&& other) noexcept {
         return *this;
 }
 
-std::expected<RenderPass, LSIM::Error> RenderPass::create(VkDevice device, const std::span<const AttachmentDescriptor> attachments) {
+std::expected<RenderPass, LSIM::Error> RenderPass::create(
+        VkDevice device,
+        const std::span<const AttachmentDescriptor> attachments,
+        std::span<const VkSubpassDependency> dependencies
+) {
         RenderPass renderPass{};
         renderPass.device = device;
 
@@ -77,31 +81,6 @@ std::expected<RenderPass, LSIM::Error> RenderPass::create(VkDevice device, const
 
         if (hasDepth)
                 subpass.pDepthStencilAttachment = &depthAttachmentRef;
-
-        std::vector<VkSubpassDependency> dependencies{};
-        constexpr VkSubpassDependency colorDependency {
-                .srcSubpass = VK_SUBPASS_EXTERNAL,
-                .dstSubpass = 0,
-                .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                .srcAccessMask = 0,
-                .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                .dependencyFlags = 0
-        };
-        dependencies.push_back(colorDependency);
-
-        if (hasDepth) {
-                constexpr VkSubpassDependency depthDependency {
-                        .srcSubpass = VK_SUBPASS_EXTERNAL,
-                        .dstSubpass = 0,
-                        .srcStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                        .dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                        .srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                        .dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
-                        .dependencyFlags = 0
-                };
-                dependencies.push_back(depthDependency);
-        }
 
         const VkRenderPassCreateInfo renderPassCreateInfo{
                 .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,

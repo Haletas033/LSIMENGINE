@@ -2,6 +2,7 @@
 
 #include "engineContext.h"
 #include "utils/defaults.h"
+#include "utils/logging/log.h"
 #include "vk/vk.h"
 
 std::expected<Camera, LSIM::Error> Camera::create(const Device& device, int width, int height, glm::vec3 position) {

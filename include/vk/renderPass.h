@@ -32,7 +32,7 @@ public:
         RenderPass(RenderPass&& other) noexcept;
         RenderPass& operator=(RenderPass&& other) noexcept;
 
-        static std::expected<RenderPass, LSIM::Error> create(VkDevice device, std::span<const AttachmentDescriptor> attachments);
+        static std::expected<RenderPass, LSIM::Error> create(VkDevice device, std::span<const AttachmentDescriptor> attachments, std::span<const VkSubpassDependency> dependencies);
 
         void destroy();
 
