@@ -158,6 +158,7 @@ ninja
 │   ├── engine.cmake
 │   ├── geometry.cmake
 │   ├── inputs.cmake
+│   ├── paramgen.cmake
 │   ├── platform.cmake
 │   ├── rendering.cmake
 │   ├── resources.cmake
@@ -254,10 +255,13 @@ ninja
 │   ├── left.jpg
 │   ├── right.jpg
 │   └── top.jpg
+├── tools
+│   └── paramgen
+│       └── main.cpp
 ├── tree.txt
 └── website.dsp
 
-35 directories, 169 files
+37 directories, 171 files
 ```
 <!-- TREE_END -->
 ## Contributing
