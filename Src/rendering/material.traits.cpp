@@ -1,7 +1,86 @@
+#include <unordered_set>
 #include <rendering/material.traits.h>
 
 #include "glm/gtc/type_ptr.hpp"
 #include "utils/fileIO.h"
+
+void ComponentTraits<Material>::texturePopup(
+        Material& material,
+        const std::string& path,
+        const std::string& texName,
+        const std::string& useName
+) {
+        if (ImGui::BeginPopupModal(
+                "Texture Settings",
+                nullptr,
+                ImGuiWindowFlags_AlwaysAutoResize
+        )) {
+                static int filterIndex = 1;
+                static int typeIndex = 0;
+
+                const char* filters[] = {
+                        "Nearest",
+                        "Linear"
+                };
+
+                const char* types[] = {
+                        "Color",
+                        "Data",
+                };
+
+                ImGui::Text("Texture Configuration");
+
+                ImGui::Separator();
+
+                ImGui::Text("Filter Mode");
+                ImGui::Combo(
+                        "##Filter",
+                        &filterIndex,
+                        filters,
+                        IM_ARRAYSIZE(filters)
+                );
+
+                ImGui::Text("Texture Type");
+                ImGui::Combo(
+                        "##Type",
+                        &typeIndex,
+                        types,
+                        IM_ARRAYSIZE(types)
+                );
+
+
+                if (ImGui::Button("Finish")) {
+                        const auto tex = ResourceManager::addTexture(
+                                path,
+                                path,
+                                filterIndex == 0
+                                        ? VK_FILTER_NEAREST
+                                        : VK_FILTER_LINEAR,
+                                static_cast<TextureType>(typeIndex)
+                        );
+
+                        if (tex) {
+                                material.setProperty(
+                                        texName,
+                                        tex.value()->bindlessIndex
+                                );
+
+                                material.setProperty(useName, 1);
+                        }
+
+                        ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::SameLine();
+
+                if (ImGui::Button("Cancel")) {
+                        ImGui::CloseCurrentPopup();
+                }
+
+
+                ImGui::EndPopup();
+        }
+}
 
 std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
         Registry& registry,
@@ -10,37 +89,130 @@ std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
 ) {
         if (ImGui::CollapsingHeader("Material")) {
                 auto material = registry.getComponent<Material>(self);
+                auto pipeline = ResourceManager::getPipeline(material->getPipeline());
 
                 ImGui::SeparatorText("Properties:");
 
-                for (const auto &property : material->getProperties()) {
-                        ImGui::PushID(property.first.c_str());
+                std::unordered_set<std::string> skipNames{};
+                for (const auto& name : pipeline->getPushConstantPropertyOrder()) {
+                        if (skipNames.contains(name)) continue;
 
-                        std::visit([property, material]<typename T0>(T0 &&arg) {
+                        const auto& property = material->getProperties().at(name);
+                        const auto pcProperty = pipeline->getPushConstantProperties().at(name);
+                        if (hasFlags(pcProperty.flags, PropertyFlags::HIDDEN)) continue;
+
+                        ImGui::PushID(name.c_str());
+
+                        std::string otherName;
+
+                        if (name.starts_with("use")) {
+                                otherName = name.substr(3);
+
+                                if (!otherName.empty())
+                                        otherName[0] = static_cast<char>(std::tolower(otherName[0]));
+
+                                otherName += "Tex";
+                        }
+                        else if (name.ends_with("Tex")) {
+                                otherName = "use" + name.substr(0, name.size() - 3);
+
+                                if (otherName.size() > 3)
+                                        otherName[3] = static_cast<char>(std::toupper(otherName[3]));
+                        }
+
+                        static std::string selectedPath;
+                        static std::string selectedTexName;
+                        static std::string selectedUseName;
+
+                        if (!otherName.empty() && material->getProperties().contains(otherName)) {
+                                auto texName = name.ends_with("Tex") ? name : otherName;
+                                auto useName = name.starts_with("use") ? name : otherName;
+                                if (ImGui::Button(texName.c_str())) {
+                                        auto path = IO::OpenDialog("Image Files\0*.png;*.jpg;*.jpeg;*.bmp;*.tga\0All Files\0*.*\0");
+                                        if (!path.empty()) {
+                                                selectedPath = path;
+                                                selectedTexName = texName;
+                                                selectedUseName = useName;
+
+                                                ImGui::OpenPopup("Texture Settings");
+                                        }
+                                }
+
+                                if (!selectedPath.empty()) {
+                                        texturePopup(
+                                            *material,
+                                            selectedPath,
+                                            selectedTexName,
+                                            selectedUseName
+                                        );
+                                }
+
+                                ImGui::SameLine();
+
+                                if (ImGui::Button("Remove")) {
+                                        material->setProperty(texName, 0);
+                                        material->setProperty(useName, 0);
+                                }
+
+                                ImGui::PopID();
+                                skipNames.insert(otherName);
+                                continue;
+                        }
+
+                        float min = pcProperty.min == 0.f ? 0.f : pcProperty.min;
+                        float max = pcProperty.max == 0.f ? 10.f : pcProperty.max;
+
+                        std::visit([=]<typename T0>(T0 &&arg) {
                                 using T = std::remove_cvref_t<T0>;
                                 if constexpr (std::is_same_v<int, T>) {
-                                        addPropertyField(arg, material, property.first, [](const char* l, T* v) {
-                                                return ImGui::InputInt(l, v);
-                                        });
+                                        if (pcProperty.inputType == PropertyInputType::SLIDER) {
+                                                addPropertyField(arg, material, name, [=](const char* l, T* v) {
+                                                        return ImGui::SliderInt(l, v, min, max);
+                                                });
+                                        } else {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::InputInt(l, v);
+                                                });
+                                        }
                                 } else if constexpr (std::is_same_v<float, T>) {
-                                        addPropertyField(arg, material, property.first, [](const char* l, T* v) {
-                                                return ImGui::InputFloat(l, v);
-                                        });
+                                        if (pcProperty.inputType == PropertyInputType::SLIDER) {
+                                                addPropertyField(arg, material, name, [=](const char* l, T* v) {
+                                                        return ImGui::SliderFloat(l, v, min, max);
+                                                });
+                                        } else {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::InputFloat(l, v);
+                                                });
+                                        }
                                 } else if constexpr (std::is_same_v<glm::vec3, T>) {
-                                        addPropertyField(arg, material, property.first, [](const char* l, T* v) {
-                                                   return ImGui::InputFloat3(l, glm::value_ptr(*v));
-                                        });
+                                        if (pcProperty.inputType == PropertyInputType::COLOR) {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::ColorEdit3(l, glm::value_ptr(*v));
+                                                });
+                                        }
+                                        else {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::InputFloat3(l, glm::value_ptr(*v));
+                                                });
+                                        }
                                 } else if constexpr (std::is_same_v<glm::vec4, T>) {
-                                        addPropertyField(arg, material, property.first, [](const char* l, T* v) {
-                                                return ImGui::ColorEdit4(l, glm::value_ptr(*v));
-                                        });
+                                        if (pcProperty.inputType == PropertyInputType::COLOR) {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::ColorEdit4(l, glm::value_ptr(*v));
+                                                });
+                                        }
+                                        else {
+                                                addPropertyField(arg, material, name, [](const char* l, T* v) {
+                                                        return ImGui::InputFloat4(l, glm::value_ptr(*v));
+                                                });
+                                        }
                                 } else if constexpr (std::is_same_v<glm::mat3, T>) {
                                         glm::vec3 c0 = arg[0];
                                         glm::vec3 c1 = arg[1];
                                         glm::vec3 c2 = arg[2];
 
-                                        ImGui::TextUnformatted(property.first.c_str());
-                                        ImGui::PushID(property.first.c_str());
+                                        ImGui::TextUnformatted(name.c_str());
+                                        ImGui::PushID(name.c_str());
 
                                         bool changed = false;
                                         changed |= ImGui::InputFloat3("##X", glm::value_ptr(c0));
@@ -50,7 +222,7 @@ std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
                                         ImGui::PopID();
 
                                         if (changed) {
-                                            material->setProperty(property.first, glm::mat3(c0, c1, c2));
+                                            material->setProperty(name, glm::mat3(c0, c1, c2));
                                         }
                                 } else if constexpr (std::is_same_v<glm::mat4, T>) {
                                         glm::vec4 c0 = arg[0];
@@ -58,8 +230,8 @@ std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
                                         glm::vec4 c2 = arg[2];
                                         glm::vec4 c3 = arg[3];
 
-                                        ImGui::TextUnformatted(property.first.c_str());
-                                        ImGui::PushID(property.first.c_str());
+                                        ImGui::TextUnformatted(name.c_str());
+                                        ImGui::PushID(name.c_str());
 
                                         bool changed = false;
                                         changed |= ImGui::InputFloat4("##X", glm::value_ptr(c0));
@@ -70,10 +242,10 @@ std::expected<void, LSIM::Error> ComponentTraits<Material>::inspect(
                                         ImGui::PopID();
 
                                         if (changed) {
-                                            material->setProperty(property.first, glm::mat4(c0, c1, c2, c3));
+                                            material->setProperty(name, glm::mat4(c0, c1, c2, c3));
                                         }
                                 }
-                        }, property.second);
+                        }, property);
 
                         ImGui::PopID();
                 }

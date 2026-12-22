@@ -112,6 +112,8 @@ std::expected<TextureResource*, LSIM::Error> ResourceManager::addTexture(
         const VkFilter filter,
         const TextureType type
 ) {
+        if (textures.contains(name)) return &textures.at(name);
+
         auto tex = Texture::loadTexture(*device, *command, path.c_str(), filter, type);
         if (!tex) return std::unexpected(tex.error());
 

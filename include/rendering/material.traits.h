@@ -8,6 +8,7 @@
 template <>
 struct ComponentTraits<Material> {
         static constexpr std::string_view id = "engine.material";
+        static void texturePopup(Material& material, const std::string& path, const std::string& texName, const std::string& useName);
         static std::expected<void, LSIM::Error> inspect(Registry& registry, SharedState& sharedState, EntityHandle self);
 
         template <typename T, typename Func>

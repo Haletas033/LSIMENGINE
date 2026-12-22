@@ -102,7 +102,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 context.command.getBuffers()[context.currentFrame],
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
                 context.gbufferPipeline.getPipeline()
-        );
+        ); 
 
         vkCmdBindDescriptorSets(
                 context.command.getBuffers()[context.currentFrame],
@@ -176,7 +176,7 @@ void RenderSystem::update(Context& context, Registry &registry, float deltaTime)
                 );
 
                 for (auto [model, normalMatrix] : batch.instances) {
-                        mat->setProperty("model", model);
+                        mat->setProperty("model_", model);
 
                         std::vector<std::byte> pushConstants(pipeline->getPushConstantSize());
                         for (const auto& [name, property] : pipeline->getPushConstantProperties()) {

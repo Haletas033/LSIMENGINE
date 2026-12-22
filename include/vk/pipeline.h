@@ -3,6 +3,7 @@
 #include <expected>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
@@ -16,11 +17,54 @@ enum class PropertyType {
         VEC4,
         MAT3,
         MAT4
-    };
+};
+
+enum class PropertyFlags : uint8_t {
+        NONE = 0,
+        HIDDEN = 1 << 0,
+        INTERNAL = 1 << 1,
+        PADDING = 1 << 2,
+        READONLY = 1 << 3
+};
+
+enum class PropertyInputType {
+        DEFAULT,
+        SLIDER,
+        COLOR,
+        CHECK
+};
+
+constexpr PropertyFlags operator|(const PropertyFlags a, const PropertyFlags b) {
+        return static_cast<PropertyFlags>(std::to_underlying(a) | std::to_underlying(b));
+}
+
+constexpr PropertyFlags& operator|=(PropertyFlags& a, const PropertyFlags b) {
+        return a = a | b;
+}
+
+constexpr PropertyFlags operator&(const PropertyFlags a, const PropertyFlags b) {
+        return static_cast<PropertyFlags>(std::to_underlying(a) & std::to_underlying(b));
+}
+
+constexpr PropertyFlags& operator&=(PropertyFlags& a, const PropertyFlags b) {
+        return a = a & b;
+}
+
+constexpr PropertyFlags operator~(const PropertyFlags flags) {
+        return static_cast<PropertyFlags>(~std::to_underlying(flags));
+}
+
+constexpr bool hasFlags(const PropertyFlags flags, const PropertyFlags flag) {
+        return (flags & flag) == flag;
+}
 
 struct PushConstantProperty {
         size_t offset;
         PropertyType type;
+        PropertyFlags flags;
+        PropertyInputType inputType;
+        float min;
+        float max;
 };
 
 enum class BlendFactor {
@@ -55,6 +99,7 @@ private:
         VkPipeline pipeline{VK_NULL_HANDLE};
         VkPipelineLayout pipelineLayout{VK_NULL_HANDLE};
 
+        std::vector<std::string> pushConstantPropertyOrder{};
         std::unordered_map<std::string, PushConstantProperty> pushConstantProperties{};
         uint32_t pushConstantSize = 0;
 
@@ -80,6 +125,7 @@ public:
         [[nodiscard]] std::unordered_map<std::string, PushConstantProperty> getPushConstantProperties() const {
                 return pushConstantProperties;
         }
+        [[nodiscard]] std::vector<std::string> getPushConstantPropertyOrder() const { return pushConstantPropertyOrder; }
         [[nodiscard]] uint32_t getPushConstantSize() const { return pushConstantSize; }
 
         void destroy();

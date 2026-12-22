@@ -1,5 +1,8 @@
 #include "vk/pipeline.h"
 
+#include <filesystem>
+#include <sstream>
+
 #include "spirv_cross.hpp"
 #include "utils/fileIO.h"
 #include "vk/vk.h"
@@ -9,12 +12,14 @@ Pipeline::Pipeline(Pipeline&& other) noexcept
         : device(other.device),
           pipeline(other.pipeline),
           pipelineLayout(other.pipelineLayout),
+          pushConstantPropertyOrder(std::move(other.pushConstantPropertyOrder)),
           pushConstantProperties(other.getPushConstantProperties()),
           pushConstantSize(other.pushConstantSize)
 {
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
+        other.pushConstantPropertyOrder.clear();
         other.pushConstantProperties.clear();
         other.pushConstantSize = 0;
 }
@@ -28,12 +33,14 @@ Pipeline& Pipeline::operator=(Pipeline&& other) noexcept {
         device = other.device;
         pipeline = other.pipeline;
         pipelineLayout = other.pipelineLayout;
+        pushConstantPropertyOrder = std::move(other.getPushConstantPropertyOrder());
         pushConstantProperties = other.getPushConstantProperties();
         pushConstantSize = other.pushConstantSize;
 
         other.device = VK_NULL_HANDLE;
         other.pipeline = VK_NULL_HANDLE;
         other.pipelineLayout = VK_NULL_HANDLE;
+        other.pushConstantPropertyOrder.clear();
         other.pushConstantProperties.clear();
         other.pushConstantSize = 0;
 
@@ -73,6 +80,56 @@ static std::expected<PropertyType, LSIM::Error> getPropertyType(const spirv_cros
         }
 }
 
+static PropertyInputType getInputType(const std::string& type) {
+        if (type == "Slider") return PropertyInputType::SLIDER;
+        if (type == "Color" || type == "Colour") return PropertyInputType::COLOR;
+        if (type == "Check") return PropertyInputType::CHECK;
+        return PropertyInputType::DEFAULT;
+}
+
+static void loadNamedProperties(PushConstantProperty& pcProperty, const std::vector<std::string>& properties, const size_t offset) {
+        for (size_t i{offset}; i < properties.size(); ++i) {
+                const auto& property = properties[i];
+                const size_t pos = property.find('=');
+                if (pos == std::string::npos) continue;
+
+                const std::string key = property.substr(0, pos);
+                const std::string value = property.substr(pos + 1);
+
+                if (key == "min") { pcProperty.min = std::stof(value); continue; }
+                if (key == "max") { pcProperty.max = std::stof(value); continue; }
+        }
+}
+
+static std::unordered_map<std::string, PushConstantProperty> parseParams(const std::string& paramsPath) {
+        std::unordered_map<std::string, PushConstantProperty> result{};
+        auto buildProperties = [&result](const std::string& line) -> void {
+                std::stringstream stream(line);
+                std::string property;
+                std::vector<std::string> properties;
+
+                while (std::getline(stream, property, ':'))
+                        properties.push_back(property);
+
+                const auto name = properties[0];
+                const auto type = properties[1];
+
+                PushConstantProperty pcProperty{};
+                pcProperty.inputType = getInputType(type);
+
+                loadNamedProperties(pcProperty, properties, 2);
+
+                result[name] = pcProperty;
+        };
+
+        std::ifstream params(paramsPath);
+        if (!params.is_open()) return {};
+        std::string line;
+
+        while (std::getline(params, line)) buildProperties(line);
+        return result;
+}
+
 std::expected<Pipeline, LSIM::Error> Pipeline::create(
         VkDevice device,
         VkExtent2D extent,
@@ -108,6 +165,13 @@ std::expected<Pipeline, LSIM::Error> Pipeline::create(
                 const size_t wordCount = fileData.size() / sizeof(uint32_t);
                 spirv_cross::Compiler compiler(words, wordCount);
 
+                std::string params =
+                        (std::filesystem::path("params") /
+                        std::filesystem::path(path).filename())
+                        .replace_extension(".params")
+                        .string();
+
+                auto pushConstantProperties = parseParams(params);
                 for (const auto& pushConstantBuffer : compiler.get_shader_resources().push_constant_buffers) {
                         const spirv_cross::SPIRType& type = compiler.get_type(pushConstantBuffer.base_type_id);
                         for (uint32_t i = 0; i < type.member_types.size(); i++) {
@@ -119,7 +183,20 @@ std::expected<Pipeline, LSIM::Error> Pipeline::create(
                                 const auto propertyType = getPropertyType(memberType);
                                 if (!propertyType) return std::unexpected(propertyType.error());
 
-                                pipeline.pushConstantProperties[name] = {offset, *propertyType};
+                                PushConstantProperty property = pushConstantProperties[name];
+
+                                // Set flags
+                                auto flags = PropertyFlags::NONE;
+                                if (name.ends_with('_')) flags |= PropertyFlags::HIDDEN | PropertyFlags::INTERNAL;
+                                else if (name.starts_with('_')) flags |= PropertyFlags::HIDDEN | PropertyFlags::PADDING;
+
+                                property.offset = offset;
+                                property.type = *propertyType;
+                                property.flags = flags;
+
+                                pipeline.pushConstantProperties[name] = property;
+                                pipeline.pushConstantPropertyOrder.push_back(name);
+
                                 pipeline.pushConstantSize = std::max(pipeline.pushConstantSize, static_cast<uint32_t>(offset + size));
                         }
                 }

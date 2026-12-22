@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.20)
 project(LSIM)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -96,7 +96,9 @@ include(cmake/resources.cmake)
 include(cmake/scene.cmake)
 include(cmake/utils.cmake)
 include(cmake/shaderCompilation.cmake)
+include(cmake/paramgen.cmake)
 
+add_executable(paramgen tools/paramgen/main.cpp)
 add_executable(LSIM
         ${IMGUI_SOURCES}
         ${SCRIPTS_SOURCES}
@@ -137,7 +139,7 @@ file(COPY ${CMAKE_SOURCE_DIR}/skybox DESTINATION ${CMAKE_BINARY_DIR})
 file(COPY ${CMAKE_SOURCE_DIR}/config DESTINATION ${CMAKE_BINARY_DIR})
 target_link_libraries(LSIM PRIVATE Vulkan::Vulkan glfw glm::glm nlohmann_json::nlohmann_json spirv-cross-core)
 
-add_dependencies(LSIM compile_shaders)
+add_dependencies(LSIM generate_params compile_shaders)
 
 option(GAME "Build LSIM in GAME mode" OFF)
 if(GAME)

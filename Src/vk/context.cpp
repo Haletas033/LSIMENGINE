@@ -400,7 +400,7 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
 
         std::array descriptors{colorDescriptor, normalDescriptor, emissiveDescriptor, depthDescriptor};
 
-        std::array<VkSubpassDependency, 2> gbufferDependencies{};
+        std::array<VkSubpassDependency, 3> gbufferDependencies{};
         constexpr VkSubpassDependency colorDependency {
                 .srcSubpass = VK_SUBPASS_EXTERNAL,
                 .dstSubpass = 0,
@@ -422,6 +422,23 @@ std::expected<void, LSIM::Error> Context::initializeRenderer(GLFWwindow* window,
                 .dependencyFlags = 0
         };
         gbufferDependencies[1] = depthDependency;
+
+        VkSubpassDependency gbufferToLightingDependency{
+                .srcSubpass = 0,
+                .dstSubpass = VK_SUBPASS_EXTERNAL,
+                .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+
+                .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+
+                .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+
+                .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+                .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT
+        };
+        gbufferDependencies[2] = gbufferToLightingDependency;
 
         auto renderPass = RenderPass::create(
                 device.getLogicalDevice(),
